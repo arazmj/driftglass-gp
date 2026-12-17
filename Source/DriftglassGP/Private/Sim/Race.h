@@ -46,6 +46,7 @@ struct Car
     bool bot = false, retired = false;
     double distance = 0, offset = 0, speed = 0, angle = 0, steer = 0;
     double boost = 0.5, drift = 0, turbo = 0, flash = 0, impact = 0, recovery = 0;
+    double recoveryLane = 0, recoveryYaw = 0;
     bool braking = false, boosting = false, drafting = false;
     int nextGate = 1, nextPad = 0;
     double lapStart = 0, lastLap = 0, best = 0, finish = 0;

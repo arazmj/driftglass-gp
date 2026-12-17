@@ -337,36 +337,36 @@ struct FOverlay
             const float Drift = static_cast<float>((X-W*0.5)*Speed*0.00036);
             Line(X,Y,X-2+Drift,Y+static_cast<float>(8+Phase*16),0xceedff,1.16f,0.28f);
         }
-        void Nameplates(const dg::Race& Race, const dg::Car& Player)
-        {
-            auto* PC = Hud.GetOwningPlayerController();
-            if (!PC) return;
-            TArray<FVector2D> Placed;
-            for (const auto& Other : Race.cars)
-            {
-                const double Gap = Race.track.wrap(Other.distance - Player.distance);
-                if (Other.retired || Gap < 1.5 || Gap > 48.0) continue;
-                const auto World = Race.track.frame(Other.distance).at(0,Other.offset,2.34);
-                FVector2D P;
-                if (!PC->ProjectWorldLocationToScreen(FVector(World.x,World.y,World.z)*100.0,P,true)) continue;
-                P.X /= SX;
-                P.Y = P.Y/SY - 24;
-                while (Placed.ContainsByPredicate([&](const FVector2D& OtherPos) {
-                    return FMath::Abs(OtherPos.X-P.X) < 132 && FMath::Abs(OtherPos.Y-P.Y) < 29;
-                })) P.Y -= 30;
-                if (P.X < 76 || P.X > W-76 || P.Y < 193) continue;
-                Placed.Add(P);
-                const float X = static_cast<float>(P.X), Y = static_cast<float>(P.Y);
-                Rect(X-64,Y-13,128,26,Dark,0.9f);
-                Rect(X-58,Y-7,14,14,dg::Paints[Other.driver.paint]);
-                Label(Text8(Other.driver.name.c_str()),X+8,Y,16,Ice,96,true);
-            }
-        }
         for (int I = 0; I < 29; ++I)
         {
             const float X = static_cast<float>(std::fmod(223.4*I,W));
             const float Y = static_cast<float>(std::fmod(Time*(24+I%7)+I*257.2,810));
             if (X < 0.21*W || X > 0.79*W) Line(X,Y,X-1,Y+6,0xebffff,3.2f,0.24f);
+        }
+    }
+    void Nameplates(const dg::Race& Race, const dg::Car& Player)
+    {
+        auto* PC = Hud.GetOwningPlayerController();
+        if (!PC) return;
+        TArray<FVector2D> Placed;
+        for (const auto& Other : Race.cars)
+        {
+            const double Gap = Race.track.wrap(Other.distance - Player.distance);
+            if (Other.retired || Gap < 1.5 || Gap > 48.0) continue;
+            const auto World = Race.track.frame(Other.distance).at(0,Other.offset,2.34);
+            FVector2D P;
+            if (!PC->ProjectWorldLocationToScreen(FVector(World.x,World.y,World.z)*100.0,P,true)) continue;
+            P.X /= SX;
+            P.Y = P.Y/SY - 24;
+            while (Placed.ContainsByPredicate([&](const FVector2D& OtherPos) {
+                return FMath::Abs(OtherPos.X-P.X) < 132 && FMath::Abs(OtherPos.Y-P.Y) < 29;
+            })) P.Y -= 30;
+            if (P.X < 76 || P.X > W-76 || P.Y < 193) continue;
+            Placed.Add(P);
+            const float X = static_cast<float>(P.X), Y = static_cast<float>(P.Y);
+            Rect(X-64,Y-13,128,26,Dark,0.9f);
+            Rect(X-58,Y-7,14,14,dg::Paints[Other.driver.paint]);
+            Label(Text8(Other.driver.name.c_str()),X+8,Y,16,Ice,96,true);
         }
     }
     void RaceHUD()

@@ -2,6 +2,7 @@
 
 import ast
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -13,12 +14,45 @@ import build
 import assets
 
 
+def check_scopes(source):
+    """Catch misplaced member definitions without treating this as a UE compile."""
+    text = re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', ' ', source, flags=re.S)
+    definition = re.compile(
+        r'^[ \t]*(?!(?:else|return|if|for|while|switch|case)\b)(?:const\s+)?'
+        r'\w+(?:::\w+)*[*&]?\s+(\w+(?:::\w+)*)\s*\([^;{}]*\)\s*(?:const\s*)?\{|[{}]', re.M)
+    stack = []
+    for token in definition.finditer(text):
+        name = token.group(1)
+        if token.group() == "}":
+            if not stack:
+                raise ValueError("Unmatched closing brace")
+            stack.pop()
+        else:
+            if name and any(stack):
+                raise ValueError(f"Nested function {name} at line {text.count(chr(10), 0, token.start()) + 1}")
+            stack.append(name)
+    if stack:
+        raise ValueError("Unclosed scope")
+
+
 class Packaging(unittest.TestCase):
+    def test_native_units_have_sibling_functions_and_declaring_headers(self):
+        private = root / "Source/DriftglassGP/Private"
+        declarations = {"DriftInput": "DriftSession", "DriftLan": "DriftSession", "DriftHUD": "DriftGame"}
+        for path in private.glob("*.cpp"):
+            with self.subTest(unit=path.name):
+                source = path.read_text()
+                first = re.search(r'^#include "([^"]+)"', source, re.M)
+                self.assertEqual(first[1], declarations.get(path.stem, path.stem) + ".h")
+                check_scopes(source)
+        with self.assertRaisesRegex(ValueError, "Nested function Nameplates"):
+            check_scopes("struct Overlay {\n void Weather(double speed) {\n void Nameplates() {}\n }\n};")
+
     def test_surface_maps_reach_importer_unchanged(self):
         with tempfile.TemporaryDirectory() as work:
             output = Path(work)
             assets.textures(output)
-            for name in ("Tarmac.png", "Aggregate.png", "Ripples.png"):
+            for name in ("Tarmac.png", "Aggregate.png", "Ripples.png", "SkyKey.png", "SkyRidge.png", "SkyHarbor.png"):
                 self.assertEqual((output / name).read_bytes(), (root / "Art/Surfaces" / name).read_bytes())
 
     def test_missing_engine_or_incompatible_version_stops(self):

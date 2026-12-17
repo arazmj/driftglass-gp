@@ -14,6 +14,8 @@ class UMaterialInterface;
 class UProceduralMeshComponent;
 class USoundWave;
 class USoundWaveProcedural;
+class UTexture2D;
+class UWorld;
 
 struct FDriftCar
 {
@@ -49,6 +51,7 @@ private:
     USoundWaveProcedural* Stream = nullptr;
     TArray<TStrongObjectPtr<UMaterialInterface>> Materials;
     TArray<TStrongObjectPtr<USoundWave>> Tracks;
+    TArray<TStrongObjectPtr<UTexture2D>> Skies;
     std::array<dg::Model, 3> Models;
     std::array<dg::Model, 4> Props;
     TArray<FDriftCar> Fleet;

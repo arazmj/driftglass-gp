@@ -8,6 +8,8 @@ using RGB = std::uint32_t;
 constexpr RGB Paints[] = {0xd9ff42, 0xfc493e, 0x30e8eb, 0xae82ff, 0xff9436, 0xeff9ff, 0xf74eaa, 0x448aff};
 constexpr RGB Ink = 0x10162e, White = 0xfff9ef, Volt = 0xddff50, Aqua = 0x47ffe5;
 constexpr Point Up{0,0,1}, Right{0,1,0}, Forward{1,0,0};
+constexpr double SunElevation[]{28,16,22};
+constexpr double SunYaw = -14;
 RGB mix(RGB a, RGB b, double t);
 
 struct Vertex
@@ -42,6 +44,7 @@ struct Landmark
     double footprint;
 };
 
+Mesh skyDome(const Track& track, int weather);
 Landscape buildTrack(const Track& track, int weather, const std::vector<Landmark>& props);
 Mesh jets();
 Frame carFrame(const Track& track, double distance, double offset, double yaw);

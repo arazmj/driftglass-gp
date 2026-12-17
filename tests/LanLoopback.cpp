@@ -1,6 +1,8 @@
 #include "Test.h"
 #include "Lan.h"
+#include <chrono>
 #include <set>
+#include <thread>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -98,26 +100,36 @@ struct TestPeer
     }
 };
 
+void advance(int ticks, auto drive, const Lan* untilResults = nullptr)
+{
+    // The OS still delivers real datagrams asynchronously while the simulated
+    // clock runs much faster than real time. Give the loopback queue time to run.
+    for (int i = 0; i < ticks; ++i)
+    {
+        drive();
+        if (untilResults && untilResults->phase == Phase::Results) break;
+        if (i%4 == 0) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+}
+
 void pair()
 {
     TestPeer host, guest;
     host.lan.host({"Host", 1, 3}, {1, 1, 1, 1}, 1001);
     guest.lan.join({"Guest", 2, 6}, host.address, 1002);
-    for (int tick = 0; tick < 90; ++tick)
-    {
-        guest.tick();
-        host.tick();
-    }
+    auto drive = [&] { guest.tick(); host.tick(); };
+    advance(90,drive);
     REQUIRE(guest.lan.phase == Phase::Lobby && guest.lan.roster.size() == 2);
     REQUIRE(host.lan.start());
-    for (int tick = 0; tick < 60; ++tick) { host.tick(); guest.tick(); }
+    advance(60,drive);
     REQUIRE(guest.lan.race && guest.lan.race->intro > 4.0 && guest.lan.race->setup.weather == 1);
     host.lan.race->intro = 0;
-    for (int tick = 0; tick < 90*60 && guest.lan.phase != Phase::Results; ++tick)
-    {
+    int tick = 0;
+    advance(90*60,[&] {
         host.tick(tick % 13 == 2);
         guest.tick(tick % 17 == 1);
-    }
+        ++tick;
+    },&guest.lan);
     REQUIRE(host.lan.phase == Phase::Results && guest.lan.phase == Phase::Results);
     REQUIRE(host.lan.race->standings() == guest.lan.race->standings());
     for (int i = 0; i < 2; ++i)
@@ -129,22 +141,22 @@ void pair()
                 host.lan.race->cars[0].finish, host.lan.race->cars[1].finish);
     host.lan.lobby();
     host.lan.setup.course = 2;
-    for (int i = 0; i < 30; ++i) { host.tick(); guest.tick(); }
+    advance(60,drive);
     REQUIRE(guest.lan.phase == Phase::Lobby && !guest.lan.race);
     REQUIRE(host.lan.start());
-    for (int i = 0; i < 100; ++i) { guest.tick(); host.tick(); }
-    REQUIRE(guest.lan.race->clock < 0 && guest.lan.race->track.id == 2 && guest.lan.round == 2);
+    advance(100,drive);
+    REQUIRE(guest.lan.race && guest.lan.race->clock < 0 && guest.lan.race->track.id == 2 && guest.lan.round == 2);
     guest.lan.leave();
     guest.flush();
-    for (int i = 0; i < 20; ++i) host.tick();
+    advance(60,[&]{ host.tick(); });
     REQUIRE(host.lan.race->cars[1].retired);
     host.lan.lobby();
     guest.lan.join({"Guest", 2, 6}, host.address, 1003);
-    for (int i = 0; i < 50; ++i) { guest.tick(); host.tick(); }
+    advance(90,drive);
     REQUIRE(guest.lan.phase == Phase::Lobby);
     host.lan.leave();
     host.flush();
-    for (int i = 0; i < 20; ++i) guest.tick();
+    advance(60,[&]{ guest.tick(); });
     REQUIRE(guest.lan.phase == Phase::Offline && !guest.lan.message.empty());
 }
 
@@ -154,13 +166,14 @@ void fullGrid()
     auto& host = group[0];
     host.lan.host({}, {0, 3, 1}, 2000);
     for (int i = 1; i < 8; ++i) group[i].lan.join({}, host.address, 2000 + i);
-    for (int tick = 0; tick < 90; ++tick) for (auto& peer : group) peer.tick();
+    auto drive = [&] { for (auto& peer : group) peer.tick(); };
+    advance(90,drive);
     REQUIRE(host.lan.roster.size() == 8);
     group[8].lan.join({}, host.address, 2008);
-    for (int tick = 0; tick < 45; ++tick) for (auto& peer : group) peer.tick();
+    advance(60,drive);
     REQUIRE(group[8].lan.phase == Phase::Offline && !group[8].lan.message.empty());
     REQUIRE(host.lan.start());
-    for (int tick = 0; tick < 780; ++tick) for (auto& peer : group) peer.tick();
+    advance(780,drive);
     std::set<int> seats, paints;
     std::set<std::string> names;
     for (int i = 0; i < 8; ++i)

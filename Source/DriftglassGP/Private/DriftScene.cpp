@@ -10,6 +10,7 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/SpotLightComponent.h"
 #include "Engine/Scene.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -26,6 +27,7 @@ enum Master { Solid, Paint, Glass, Asphalt, Water, SkyDome, GhostSurface };
 constexpr const TCHAR* Masters[] = {TEXT("Solid"),TEXT("Paint"),TEXT("Glass"),TEXT("Asphalt"),
                                     TEXT("Water"),TEXT("Sky"),TEXT("Ghost")};
 constexpr const TCHAR* Songs[] = {TEXT("Saltlight"),TEXT("MirageRun"),TEXT("TidalCircuit")};
+constexpr const TCHAR* Panoramas[] = {TEXT("SkyKey"),TEXT("SkyRidge"),TEXT("SkyHarbor")};
 
 FVector Direction(dg::Point P) { return FVector(P.x, P.y, P.z); }
 FVector Cm(dg::Point P) { return Direction(P)*100.0; }
@@ -113,6 +115,16 @@ bool FDriftScene::Load(UWorld* World, FString& Error)
         }
         Tracks.Emplace(Wave);
     }
+    for (const auto* Name : Panoramas)
+    {
+        auto* Panorama = LoadObject<UTexture2D>(nullptr,*AssetPath(Name));
+        if (!Panorama)
+        {
+            Error = FString::Printf(TEXT("Missing sky panorama: %s"),Name);
+            return false;
+        }
+        Skies.Emplace(Panorama);
+    }
     Speakers = Group(World);
     Music = Attach<UAudioComponent>(Speakers);
     Effects = Attach<UAudioComponent>(Speakers);
@@ -137,6 +149,7 @@ void FDriftScene::Release()
         if (IsValid(GroupActor)) GroupActor->Destroy();
     Materials.Reset();
     Tracks.Reset();
+    Skies.Reset();
 }
 
 void FDriftScene::Surface(UProceduralMeshComponent* Component, const dg::Mesh& Data, int32 Index,
@@ -194,6 +207,12 @@ void FDriftScene::Surface(UProceduralMeshComponent* Component, const dg::Mesh& D
         Dynamic->SetScalarParameterValue(TEXT("Roughness"),Roughness);
     }
     if (Material == Asphalt) Dynamic->SetScalarParameterValue(TEXT("Rain"),Sky == 1 ? 1.0f : 0.0f);
+    if (Material == SkyDome)
+    {
+        Dynamic->SetTextureParameterValue(TEXT("Panorama"),Skies[Course].Get());
+        Dynamic->SetScalarParameterValue(TEXT("Haze"),Sky == 1 ? 0.29f : Sky == 2 ? 0.45f : 0.0f);
+        Dynamic->SetVectorParameterValue(TEXT("Overcast"),Linear(Course == 2 ? 0x48536c : 0x969ba3));
+    }
     if (Material == GhostSurface) Dynamic->SetScalarParameterValue(TEXT("Opacity"),Opacity);
     Component->SetMaterial(Index,Dynamic);
 }
@@ -246,6 +265,11 @@ void FDriftScene::SetTrack(const dg::Track& Track, int32 Weather)
         if (Data.vertices.empty()) return;
         auto* Mesh = Attach<UProceduralMeshComponent>(Background);
         Mesh->SetCastShadow(Shadows);
+        if (Mat == SkyDome)
+        {
+            Mesh->bVisibleInReflectionCaptures = true;
+            Mesh->bVisibleInRealTimeSkyCaptures = true;
+        }
         Surface(Mesh,Data,0,Mat,0xffffff,0.04f,Rough,Glow);
     };
     Draw(Landscape.horizon,SkyDome,1,Night ? 0.82f : 1.74f,false);
@@ -261,7 +285,7 @@ void FDriftScene::SetTrack(const dg::Track& Track, int32 Weather)
     }
     const dg::RGB Sunlight[] = {0xffeed4,0xffbb7e,0x9daeff};
     auto* Sun = Attach<UDirectionalLightComponent>(Background);
-    Sun->SetWorldRotation(FRotator(Night ? -22 : Course == 1 ? -16 : -28,166,0));
+    Sun->SetWorldRotation(FRotator(-dg::SunElevation[Course],180.0+dg::SunYaw,0));
     Sun->SetLightColor(Linear(Sunlight[Course]));
     Sun->SetIntensity((Night ? 1.43f : 6.42f) * (Sky == 1 ? 0.57f : 1.0f));
     Sun->SetLightSourceAngle(Sky ? 3.2f : 1.18f);

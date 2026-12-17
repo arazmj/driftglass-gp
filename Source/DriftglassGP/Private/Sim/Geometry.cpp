@@ -118,7 +118,7 @@ View showroom(const Frame& pose, double time, bool garage)
 View introduction(const Track& track, const Car& car, double elapsed)
 {
     const auto f = carFrame(track, car.distance, car.offset, 0);
-    const double side = car.offset > 0 ? -1.0 : 1.0;
+    const double side = car.slot % 2 ? -1.0 : 1.0;
     if (elapsed < 2)
         return {track.frame(-62 + elapsed*11).at(0,-10 + 6*elapsed,16 - 4*elapsed),
                 track.frame(-3).center, Up, 43.0};
@@ -133,17 +133,27 @@ View introduction(const Track& track, const Car& car, double elapsed)
 
 View broadcast(const Track& track, const Car& car, double elapsed)
 {
-    const auto f = carFrame(track, car.distance, car.offset, car.angle*0.5);
-    const double side = car.offset > 0 ? -1.0 : 1.0;
+    const auto f = carFrame(track, car.distance, car.offset, 0);
+    // Hold a side for an entire camera cycle, including centerline crossings.
+    const double side = (car.slot + static_cast<int>(elapsed/16))%2 ? -1.0 : 1.0;
     const double t = std::fmod(elapsed, 16.0);
     if (t < 4)
-        return {track.frame(car.distance + 17 - t*4).at(0,side*8.7,1.2+t*0.54),
-                f.at(0,0,0.76),Up,27 + 2*t};
+        return {track.frame(car.distance + 20 - t*3.6).at(0,side*8.7,1.2+t*0.54),
+                f.at(0,0,0.76),Up,27 + 2.8*t};
     if (t < 8)
-        return {f.at(-4.3 + (t-4)*2, side*5.81, 0.63 + (t-4)*0.15),f.at(0,0,0.79),Up,37};
+    {
+        // Lift over the car as the rail takes away lateral clearance. Blend the
+        // camera up vector toward the track axis to avoid a vertical look-at flip.
+        const double outward = car.offset*side;
+        const double lift = std::clamp((outward - 2.7)/6.0,0.0,1.0);
+        const double lane = std::clamp(car.offset + side*6.18,-9.34,9.34);
+        const double ahead = -4.3 + (t-4)*2;
+        const auto eye = track.frame(car.distance+ahead).at(0,lane,1.08 + (t-4)*0.15 + lift*6.26);
+        return {eye,f.at(0,0,0.79),(Up - f.right*(side*lift)).unit(),40 + lift*9};
+    }
     if (t < 12)
-        return {track.frame(car.distance-21+(t-8)*2).at(0,-side*6.8,8.15),
-                f.at(5,0,0.61),Up,38};
-    return {f.at(-7.6,side*1.81,1.43),f.at(1.51,0,0.97),Up,44};
+        return {track.frame(car.distance-21+(t-8)*2).at(0,-side*6.8,8.15),f.at(3,0,0.61),Up,38};
+    const double lane = std::clamp(car.offset + side*1.81,-9.18,9.18);
+    return {track.frame(car.distance-7.6).at(0,lane,1.62),f.at(0.75,0,0.91),Up,44};
 }
 }

@@ -125,13 +125,17 @@ void Race::step()
 
 void Race::drive(Car& c)
 {
-    const Controls cmd = c.input;
+    Controls cmd = c.input;
     if (cmd.recover && c.recovery <= 0)
     {
-        c.angle = c.offset = c.steer = c.turbo = c.drift = 0;
+        c.recoveryLane = c.offset;
+        c.recoveryYaw = c.visualYaw();
+        c.steer = c.turbo = c.drift = 0;
         c.speed = std::min(c.speed, 15.0);
         c.recovery = 2.0;
     }
+    const bool centering = c.recovery > 1.4;
+    if (centering) cmd = {0,std::min(0.0,cmd.throttle)};
     c.input.recover = false;
     c.steer = approach(c.steer, cmd.steering, Step*(c.bot ? 6.5 : 4.7));
     c.braking = cmd.throttle < -0.1;
@@ -175,9 +179,19 @@ void Race::drive(Car& c)
     // Integrate the heading relative to the road, not a world-space steering axis.
     const double curve = track.bend(c.distance);
     const double yaw = c.steer * power(c) * (sliding ? 1.36 : 1.0);
-    c.angle += Step * (yaw - curve * c.speed * 0.78 - (sliding ? 3.15 : 4.9)*c.angle);
-    c.angle = std::clamp(c.angle, -0.61, 0.61);
-    c.offset += c.speed * std::sin(c.angle) * Step;
+    if (centering)
+    {
+        const double t = std::clamp((c.recovery-1.4)/0.6,0.0,1.0);
+        const double easing = t*t*(3-2*t);
+        c.angle = c.recoveryYaw*easing;
+        c.offset = c.recoveryLane*easing;
+    }
+    else
+    {
+        c.angle += Step * (yaw - curve * c.speed * 0.78 - (sliding ? 3.15 : 4.9)*c.angle);
+        c.angle = std::clamp(c.angle, -0.61, 0.61);
+        c.offset += c.speed * std::sin(c.angle) * Step;
+    }
     if (std::abs(c.offset) >= RoadWidth + 0.88)
     {
         c.offset = std::copysign(RoadWidth + 0.76, c.offset);

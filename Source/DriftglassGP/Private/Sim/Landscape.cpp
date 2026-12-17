@@ -3,6 +3,40 @@
 
 namespace dg
 {
+Mesh skyDome(const Track& track, int weather)
+{
+    constexpr int columns = 96, rows = 48;
+    const Point center = (track.low+track.high)*0.5;
+    const auto direction = [](double yaw, double pitch) {
+        return Point{std::cos(yaw)*std::cos(pitch),std::sin(yaw)*std::cos(pitch),std::sin(pitch)};
+    };
+    const Point disc = direction(SunYaw*Tau/360,SunElevation[track.id]*Tau/360);
+    auto vertex = [&](int x, int y) {
+        const double u = static_cast<double>(x)/columns, v = static_cast<double>(y)/rows;
+        const Point ray = direction(u*Tau,(0.5-v)*Tau*0.5);
+        RGB tint = 0xffffff;
+        if (weather)
+        {
+            const double nearDisc = std::clamp((ray.dot(disc)-0.985)*75,0.0,1.0);
+            tint = mix(weather == 1 ? 0xb2c0d2 : 0xdbe1e4,0x727b88,nearDisc*0.69);
+        }
+        return Vertex{center+ray*45000,tint,ray*(-1),u,v};
+    };
+    Mesh result;
+    for (int y = 0; y < rows; ++y)
+    {
+        for (int x = 0; x < columns; ++x)
+        {
+            // Duplicate the seam at u=0/1, and avoid degenerate polar triangles.
+            const auto a = vertex(x,y), b = vertex(x+1,y), c = vertex(x+1,y+1), d = vertex(x,y+1);
+            auto& vertices = result.vertices;
+            if (y != 0) vertices.insert(vertices.end(), {a,b,c});
+            if (y != rows-1) vertices.insert(vertices.end(), {a,c,d});
+        }
+    }
+    return result;
+}
+
 namespace
 {
 constexpr RGB Coral = 0xff5a49, Rose = 0xff3e97, Gold = 0xffb94a;
@@ -19,58 +53,6 @@ struct Random
 };
 
 Point radial(double a) { return {std::cos(a), std::sin(a), 0}; }
-
-void sky(Mesh& m, const Track& track, int weather, Random& rng)
-{
-    const int id = track.id;
-    RGB rim = std::array<RGB,3>{0xffe9c4,0xffb657,0xf05890}[id];
-    RGB middle = std::array<RGB,3>{0x7fcaf8,0xf06e71,0x52338c}[id];
-    RGB zenith = std::array<RGB,3>{0x1766bf,0x51419e,0x090e2e}[id];
-    if (weather)
-    {
-        const RGB tint = id == 2 ? 0x384570 : 0x90a3b8;
-        rim = mix(rim,tint,0.59);
-        middle = mix(middle,tint,0.67);
-        zenith = mix(zenith,tint,0.51);
-    }
-    const Point base = (track.low+track.high)*0.5;
-    for (int i = 0; i < 96; ++i)
-    {
-        const Point a = base + radial(i*Tau/96)*1780, b = base + radial((i+1)*Tau/96)*1780;
-        m.fade(a-Up*190,b-Up*190,b+Up*94,a+Up*94,rim,rim);
-        m.fade(a+Up*94,b+Up*94,b+Up*411,a+Up*411,rim,middle);
-        m.fade(a+Up*411,b+Up*411,b+Up*1300,a+Up*1300,middle,zenith);
-        m.tri(a+Up*1300,b+Up*1300,base+Up*1600,zenith);
-    }
-    const Point sun{1590,-406,287};
-    const Point side = Up.cross(sun).unit(), axis = sun.unit().cross(side);
-    const RGB disc = id == 2 ? 0xa2eeff : 0xfff0aa;
-    const double radius = id == 2 ? 135 : 167;
-    auto edge = [&](double a) { return base+sun+side*(radius*std::cos(a))+axis*(radius*std::sin(a)); };
-    for (int i = 0; i < 72; ++i) m.tri(base+sun,edge(i*Tau/72),edge((i+1)*Tau/72),disc);
-    if (id == 2 && !weather)
-    {
-        for (int i = 0; i < 840; ++i)
-        {
-            const double a = rng.range(0,Tau);
-            const Point p = base + radial(a)*1660 + Up*rng.range(229,1298);
-            const double r = rng.range(0.42,2.5);
-            m.tri(p + Up*r, p + radial(a+Tau/4)*r, p-Up*r, White);
-        }
-    }
-    else
-    {
-        for (int i = 0; i < (weather ? 86 : 36); ++i)
-        {
-            const double a = rng.range(0,Tau);
-            const Point p = base+radial(a)*1350+Up*rng.range(263,1052);
-            const Point across = radial(a+Tau/4)*rng.range(68,277);
-            const RGB color = mix(middle, weather ? 0x536380 : White, rng.range(0.26,0.61));
-            m.tri(p-across,p+across,p+Up*rng.range(21,71),color);
-            m.tri(p-across*0.5,p+across*1.45,p+across*0.53+Up*40,color);
-        }
-    }
-}
 
 void strip(Mesh& m, const Frame& a, const Frame& b, double x, double h, double y, double v, RGB col)
 {
@@ -291,7 +273,7 @@ Landscape buildTrack(const Track& track, int weather, const std::vector<Landmark
     const int id = track.id;
     Random rng{5891u + static_cast<std::uint32_t>(id)*57u};
     Landscape result;
-    sky(result.horizon,track,weather,rng);
+    result.horizon = skyDome(track,weather);
     road(result,track);
     if (id == 0) bridge(result,track);
     const RGB ground = std::array<RGB,3>{0x067da4,0xc7794d,0x181d52}[id];

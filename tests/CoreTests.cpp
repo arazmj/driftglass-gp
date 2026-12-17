@@ -118,7 +118,9 @@ static void handlingAndGhost()
     REQUIRE(car.turbo > 0.0 && car.boost > 0.2);
     const double before = car.distance;
     step(1, {0, 0, false, false, true});
-    REQUIRE(std::abs(car.distance - before) < 0.26 && std::abs(car.offset) < 0.001 && car.speed <= 15);
+    REQUIRE(std::abs(car.distance - before) < 0.26 && car.speed <= 15);
+    step(35, {});
+    REQUIRE(std::abs(car.offset) < 0.001);
     for (int i = 0; i < 180*60 && !race.complete; ++i)
         step(1, race.autopilot(car));
     REQUIRE(race.complete && ghost.improved && ghost.best == car.best);
@@ -212,6 +214,24 @@ static void artwork()
         inspect(landscape.water);
         inspect(landscape.signs);
         inspect(landscape.horizon);
+        const Point center = (track.high+track.low)*0.5;
+        const auto clear = skyDome(track,0);
+        const auto overcast = skyDome(track,1);
+        bool front = false, skySeam = false, right = false, top = false;
+        for (std::size_t j = 0; j < clear.vertices.size(); ++j)
+        {
+            const Vertex& v = clear.vertices[j];
+            const Point ray = (v.pos-center).unit();
+            REQUIRE(ray.dot(v.normal) < -0.999);
+            REQUIRE(v.u >= 0 && v.u <= 1 && v.v >= 0 && v.v <= 1);
+            REQUIRE(std::abs(clear.vertices[j-j%3].u - v.u) < 0.03);
+            REQUIRE(overcast.vertices[j].color != v.color);
+            if (v.v == 0) top = ray.z > 0.99999;
+            if (v.v == 0.5 && v.u == 0) front = ray.x > 0.99999;
+            if (v.v == 0.5 && v.u == 1) skySeam = ray.x > 0.99999;
+            if (v.v == 0.5 && v.u == 0.25) right = ray.y > 0.99999;
+        }
+        REQUIRE(front && skySeam && right && top);
         std::printf("%s: %zu scenery triangles, %zu prop placements\n",CourseNames[i],triangles,props.size());
     }
     Synth synth;
@@ -231,9 +251,61 @@ static void artwork()
     REQUIRE(std::all_of(samples.begin(),samples.end(),[](int s){ return s == 0; }));
 }
 
+static void cameraContinuity()
+{
+    Race race({1,1,1}, Mode::Trial, {{"Driver",0,0}});
+    auto& c = race.cars[0];
+    const auto& track = race.track;
+    c.distance = 119;
+    for (double t : {1.0,3.0,5.0,6.15,9.0,13.0,18.0,22.0,26.0,30.0})
+    {
+        c.offset = -0.01;
+        const auto before = broadcast(track,c,t);
+        const auto start = introduction(track,c,std::min(5.5,t));
+        c.offset = 0.01;
+        const auto after = broadcast(track,c,t);
+        REQUIRE((before.position-after.position).length() < 0.04);
+        REQUIRE((before.target-after.target).length() < 0.04);
+        REQUIRE((introduction(track,c,std::min(5.5,t)).position-start.position).length() < 0.04);
+    }
+    for (double t : {2.0,5.0,6.15,7.75,9.0,14.0,22.15})
+    {
+        for (int lane = -98; lane < 98; ++lane)
+        {
+            c.offset = lane*0.1;
+            const auto a = broadcast(track,c,t);
+            c.offset += 0.1;
+            const auto b = broadcast(track,c,t);
+            REQUIRE((b.position-a.position).length() < 0.20);
+            REQUIRE((a.target-a.position).cross(a.up).length() > 0.85);
+            REQUIRE((a.target-a.position).length() > 3.7);
+        }
+    }
+    race.tick = 400;
+    c.offset = 9.75;
+    c.angle = 0.34;
+    c.speed = 67.0;
+    c.input.recover = true;
+    auto previous = camera(track,c,0,false,true);
+    auto replay = broadcast(track,c,6);
+    for (int i = 1; i <= 36; ++i)
+    {
+        race.step();
+        const auto view = camera(track,c,0,false,true);
+        const auto shot = broadcast(track,c,6+i*Step);
+        REQUIRE((previous.position-view.position).length() < 0.61);
+        REQUIRE((replay.position-shot.position).length() < 0.75);
+        previous = view;
+        replay = shot;
+    }
+    REQUIRE(std::abs(c.offset) < 0.001);
+    std::puts("Intro and replay center crossings, both rails and recovery continuity passed");
+}
+
 int main()
 {
     raceTests();
+    cameraContinuity();
     handlingAndGhost();
     lanTests();
     artwork();

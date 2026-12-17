@@ -9,7 +9,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "Saved/Driftglass"
 SONGS = (("glasswater", "Saltlight", 120), ("saffron", "MirageRun", 320/3), ("ion", "TidalCircuit", 96))
-SURFACES = {"Tarmac": 2048, "Aggregate": 2048, "Ripples": 1024}
+SURFACES = {
+    "Tarmac": (2048, 2048), "Aggregate": (2048, 2048), "Ripples": (1024, 1024),
+    "SkyKey": (4096, 2048), "SkyRidge": (4096, 2048), "SkyHarbor": (4096, 2048),
+}
 
 
 def textures(destination):
@@ -18,9 +21,9 @@ def textures(destination):
         with source.open("rb") as png:
             header = png.read(26)
         if (not header.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
-                or header[16:24] != struct.pack(">II", size, size)
+                or header[16:24] != struct.pack(">II", *size)
                 or header[25:26] not in (b"\x02", b"\x06")):
-            raise RuntimeError(f"Expected a {size}x{size} RGB surface: {source.name}")
+            raise RuntimeError(f"Expected a {size[0]}x{size[1]} RGB surface: {source.name}")
         shutil.copyfile(source, destination / source.name)
 
 
@@ -36,7 +39,7 @@ def prepare():
                     or abs(sample.getnframes() / 48000 - duration) > 0.05):
                 raise RuntimeError(f"Unexpected PCM format or length for {name}")
     textures(OUTPUT)
-    print(f"Prepared three stereo masters and three tileable texture maps in {OUTPUT}")
+    print(f"Prepared three stereo masters, three surface maps and three panoramas in {OUTPUT}")
 
 
 if __name__ == "__main__":

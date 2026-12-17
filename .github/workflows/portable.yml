@@ -28,5 +28,5 @@ jobs:
           persist-credentials: false
       - name: Compile shared sources and run race, replay, mesh and UDP loopback checks
         run: ${{ matrix.python }} tests/run.py
-      - name: Check packaging guards and platform arguments without loading UE
+      - name: Check adapter structure, asset staging and packaging guards without loading UE
         run: ${{ matrix.python }} tests/packaging.py

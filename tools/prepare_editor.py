@@ -41,17 +41,22 @@ def import_asset(name, suffix):
     return require(ASSETS.load_asset(path), f"Cannot load imported asset {path}")
 
 
-def texture(name, normal):
+def texture(name):
     image = import_asset(name, ".png")
     require(isinstance(image, ue.Texture2D), f"Expected Texture2D {name}")
-    target = 1024 if name == "Ripples" else 2048
+    sky = name.startswith("Sky")
+    target = (4096, 2048) if sky else (1024, 1024) if name == "Ripples" else (2048, 2048)
     size = (image.blueprint_get_size_x(), image.blueprint_get_size_y())
-    require(size == (target, target), f"Unexpected dimensions for {name}: {size}")
-    image.set_editor_property("srgb", False)
-    compression = ue.TextureCompressionSettings.TC_NORMALMAP if normal else ue.TextureCompressionSettings.TC_MASKS
+    require(size == target, f"Unexpected dimensions for {name}: {size}")
+    compression = (ue.TextureCompressionSettings.TC_DEFAULT if sky else
+                   ue.TextureCompressionSettings.TC_MASKS if name == "Tarmac"
+                   else ue.TextureCompressionSettings.TC_NORMALMAP)
     image.set_editor_property("compression_settings", compression)
+    image.set_editor_property("srgb", sky)
+    image.set_editor_property("address_x", ue.TextureAddress.TA_WRAP)
+    image.set_editor_property("address_y", ue.TextureAddress.TA_CLAMP if sky else ue.TextureAddress.TA_WRAP)
     save(image)
-    require(not image.get_editor_property("srgb") and image.get_editor_property("compression_settings") == compression,
+    require(image.get_editor_property("srgb") == sky and image.get_editor_property("compression_settings") == compression,
             f"Incorrect sampling settings for {name}")
     return image
 
@@ -111,6 +116,14 @@ def material(name, images):
     tint = node(ue.MaterialExpressionVectorParameter, -1520, -303,
                 parameter_name="Tint", default_value=ue.LinearColor(1, 1, 1, 1))
     color = multiply(node(ue.MaterialExpressionVertexColor, -1500, -99), tint, -1170, -240)
+    if name == "Sky":
+        panorama = node(ue.MaterialExpressionTextureSampleParameter2D, -1520, 216,
+                        parameter_name="Panorama", texture=images["SkyKey"],
+                        sampler_type=ue.MaterialSamplerType.SAMPLERTYPE_COLOR)
+        sky = multiply(panorama, color, -918, -90)
+        clouds = node(ue.MaterialExpressionVectorParameter, -937, 144,
+                      parameter_name="Overcast", default_value=ue.LinearColor(0.31, 0.33, 0.36, 1))
+        color = blend(sky, clouds, scalar("Haze", 0.0, -860, 397), -558, 76)
     if not unlit:
         rough = scalar("Roughness", 0.45, -1060, 485)
         if name == "Asphalt":
@@ -169,7 +182,7 @@ def run():
         audio.set_editor_property("compression_quality", 86)
         save(audio)
         require(audio.get_editor_property("looping"), f"Looping not enabled for {name}")
-    images = {key: texture(key, key != "Tarmac") for key in ("Tarmac", "Aggregate", "Ripples")}
+    images = {key: texture(key) for key in ("Tarmac", "Aggregate", "Ripples", "SkyKey", "SkyRidge", "SkyHarbor")}
     for name in ("Solid", "Paint", "Glass", "Asphalt", "Water", "Sky", "Ghost"):
         material(name, images)
     levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
