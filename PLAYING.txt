@@ -1,0 +1,40 @@
+DRIFTGLASS GP  /  1.0.0
+
+Extract the entire zip. On macOS, open Driftglass GP.app. On Windows, keep
+Driftglass GP.pck beside Driftglass GP.exe and start the executable. No
+Godot installation or account is needed. The universal Mac app is ad-hoc
+signed, not notarized. The Windows executable is unsigned. The OS may
+display a warning or block launch. Only use packages from a trusted source.
+
+Menus: arrows to move and change options, Enter to select, Esc to go back.
+Mouse and gamepad work too. Change your callsign and car in Garage. Set up
+the second car in Split screen. F11 toggles fullscreen.
+
+                       Driver 1       Driver 2       Gamepad
+Steer                  A / D          Left / Right   Left stick
+Accelerate / brake     W / S          Up / Down      RT / LT
+Drift                  Space          Comma          A
+Boost                  Shift          Period         X
+Camera                 C              M              Y
+Recover                R              Slash          B
+Menu                   Esc or P       Esc or P       Start
+
+Arrows also work for one driver. Pads follow connection order. If the
+keyboard drops simultaneous key presses, use a pad or enable Auto throttle.
+Hold drift while steering at speed, then release after half a second for a
+burst. Follow another car closely to charge up. Cyan arrow pads give an
+instant kick and extra boost. Recover centers the car but costs speed.
+
+LAN: 2 to 8 computers running the same version on a trusted network.
+The host picks LAN multiplayer > Host a race, then chooses a track and laps.
+Everyone else picks Join by IP, types the host's LAN IP and presses Enter.
+Allow local network access and UDP port 28472 on the private network. If the
+first connection times out while granting permission, choose Join by IP
+again. The host selects Start race when the roster is ready.
+
+The host controls the race. Online menus do not pause it. Disconnecting
+retires a driver. Host loss ends the session. The host can return everyone
+to the lobby for another race. There is no matchmaking or public relay.
+
+Source, support and official builds: https://github.com/arazmj/driftglass-gp
+Engine and bundled library notices: GODOT-LICENSE.txt, GODOT-COPYRIGHT.txt

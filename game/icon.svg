@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2=".6" y2="1">
+      <stop stop-color="#284663"/><stop offset="1" stop-color="#090d24"/>
+    </linearGradient>
+    <linearGradient id="signal" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f6ff77"/><stop offset="1" stop-color="#aff54d"/>
+    </linearGradient>
+  </defs>
+  <rect x="28" y="28" width="968" height="968" rx="225" fill="url(#night)"/>
+  <path fill="#4df0dc" d="M249 288h92L137 736H45z" transform="translate(80)"/>
+  <path fill="url(#signal)" fill-rule="evenodd" d="M488 288h266l124 151-96 213-122 84H284zm46 125-90 198h169l58-42 44-100-45-56z"/>
+  <path fill="#fff" d="M469 767h350l-22 46H447z"/>
+</svg>
