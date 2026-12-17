@@ -1,6 +1,6 @@
 {
     "FileVersion": 3,
-    "EngineAssociation": "5.8",
+    "EngineAssociation": "5.9",
     "Category": "Games",
     "Description": "Driftglass GP, an arcade circuit racer",
     "Modules": [
@@ -11,5 +11,5 @@
         { "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": ["Editor"] },
         { "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": ["Editor"] }
     ],
-    "TargetPlatforms": ["Mac", "Windows"]
+    "TargetPlatforms": ["Linux", "Mac", "Windows"]
 }

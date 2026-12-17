@@ -1,5 +1,6 @@
 using UnrealBuildTool;
 
+[SupportedPlatforms("Linux", "Mac", "Win64")]
 public class DriftglassGPTarget : TargetRules
 {
     public DriftglassGPTarget(TargetInfo target) : base(target)

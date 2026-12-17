@@ -1,4 +1,13 @@
-DRIFTGLASS GP  /  UNREAL DEVELOPMENT BRANCH
+DRIFTGLASS GP  /  UNREAL ENGINE 5.9 DEVELOPMENT
+
+Verify the archive against its .sha256 sidecar and extract the entire
+archive. Keep the launcher, game files and Engine runtime together.
+
+Linux x86_64: use tar -xzf on the .tar.gz and launch ./DriftglassGP.sh
+as a regular desktop user with Vulkan graphics. Preserve executable bits.
+macOS Apple Silicon: open DriftglassGP.app. The local ad-hoc signature
+is not notarization. Windows x64: run the top-level DriftglassGP.exe.
+These are development packages. Follow your platform's security policies.
 
 Use arrows to navigate or change an option, Enter to select and Esc to go
 back. Click a row to select it, or use the controller D-pad and A/B.
@@ -55,4 +64,4 @@ LAN menus do not pause the field. If a driver disconnects, their car
 retires. Host loss ends the session. Join between races. This is direct,
 unauthenticated LAN play, not a public or encrypted matchmaking service.
 
-Project: https://github.com/arazmj/driftglass-gp/tree/unreal-engine
+Project: https://github.com/arazmj/driftglass-gp

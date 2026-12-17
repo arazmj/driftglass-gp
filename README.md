@@ -1,12 +1,12 @@
-# Driftglass GP · Unreal Engine 5.8
+# Driftglass GP · Unreal Engine 5.9.0
 
-**Development branch, not a binary release.** This is the C++ Unreal port for macOS and Windows. It has no dependency on the previous engine. The existing [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are still the original game, **not** Unreal builds.
+An original arcade racer targeting **Linux x86_64, macOS Apple Silicon and Windows x64**. This is the Unreal C++ project, not a binary release. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions.
 
 ![Pulse, Vela and Kestrel in the studio](docs/Driftglass-Lineup.jpg)
 
 *Offline Blender render of the authored car models in this branch. Not an Unreal screenshot.*
 
-The [hosted checks](https://github.com/arazmj/driftglass-gp/actions/workflows/portable.yml?query=branch%3Aunreal-engine) compile the portable C++ used by the game. They do **not** compile Unreal modules, run Unreal Editor, cook shaders, validate the on-screen result or produce game binaries. Those steps still need a supported Unreal workstation. No game package or gameplay footage from this engine is claimed here.
+**Build status:** [Hosted checks](https://github.com/arazmj/driftglass-gp/actions/workflows/portable.yml) run the shared C++ and packaging tests on three operating systems, not Unreal. Only successful [native game jobs](https://github.com/arazmj/driftglass-gp/actions/workflows/native.yml) produce playable archives. Those jobs need separate, provisioned Unreal machines. A green portable check is not a game build.
 
 ## What's in this port
 
@@ -25,38 +25,73 @@ The [surface artwork](Art/Surfaces) includes 2048×2048 tarmac masks and aggrega
 
 Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. [Controls and LAN play](PLAYING.txt)
 
-## Build on a supported machine
+## Native builds
 
-Use a **preinstalled** standard Unreal Engine 5.8 distribution with the native target platform and the bundled **Procedural Mesh Component**, **Python Editor Script Plugin** and **Editor Scripting Utilities** plugins. Also put Python 3.10+ and `ffmpeg` on `PATH`. FFmpeg only decodes the three original recordings for import. Neither FFmpeg nor Python is a player dependency. Nothing in this repository downloads Unreal, accepts terms or signs in to an Epic account.
+Build on the target OS with an existing **Unreal Engine 5.9.0** installation, its native platform support, and the bundled **Procedural Mesh Component**, **Python Editor Script Plugin** and **Editor Scripting Utilities**. Set `UE_ROOT` to the folder **containing** `Engine`, outside the game checkout. Put Python 3.10+ and `ffmpeg` on `PATH`. FFmpeg converts the original recordings for import. Neither FFmpeg nor Python is a player dependency.
 
 | Machine | Toolchain |
 | --- | --- |
-| Mac | Full Xcode 26.0–26.3 with the macOS SDK and Metal compiler tools. Epic recommends 26.1.1 and excludes 26.4. Apple's supported hosts for 26.1.1 are macOS 15.6 through 26.x, **not macOS 27**. The package targets arm64 and x86_64. |
-| Windows x64 | Visual Studio 2022 17.14+ or VS 2026 with Game Development with C++, x64 MSVC tools, Windows SDK 10.0.22621.0+ and the UE prerequisites. See Epic's requirements for the applicable .NET version. |
+| Linux x86_64 | Ubuntu 22.04 or Rocky Linux 8 class system, glibc 2.28+, non-root account, `tar`, X11/Wayland and a working Vulkan GPU. Use UE's `v26_clang-20.1.8-rockylinux8` native toolchain from `Setup.sh`, or set `LINUX_MULTIARCH_ROOT` to that SDK's directory containing `x86_64-unknown-linux-gnu`. |
+| macOS arm64 | This build targets a macOS 27.x Apple Silicon host. Use arm64 Python, full Xcode 27.x, macOS 27 SDK and Metal tools (`metal` and `metallib`). The 5.9.0 Apple SDK manifest has an upper bound of 27.9.0. Installations outside these build guards are not tested here. |
+| Windows x64 | 64-bit Python. Visual Studio 2022 17.14+ or VS 2026 with Game Development with C++, a UE-supported x64 MSVC toolset (e.g. 14.44.35211+ in the 14.44 family), SDK 10.0.22621.0+, UE prerequisites and a DX12 GPU. |
 
-Use a host with a graphical desktop, a compatible GPU and enough free space for an editor build, the derived data cache, cooked output and staging. These are **native**, not cross-compilation, paths. Run from the project root; change the engine location below to your installation.
+Use an interactive graphics session and allow disk space for Unreal, its build products and derived data, a cooked game, and an extracted copy. A source engine needs substantially more space than a standard hosted runner. UnrealBuildTool remains the authority for compiler and SDK compatibility.
 
-**macOS (Bash)**
+### Preparing a source engine
+
+Skip this section if the editor is already built. On an authorized host, obtain Epic's **5.9.0-release** source separately. From the **engine** root, run the native prerequisite setup, generate project files and build the editor and helpers. For example:
+
+| Host | Setup | Build |
+| --- | --- | --- |
+| Linux | `./Setup.sh` then `./GenerateProjectFiles.sh` | `make ShaderCompileWorker UnrealLightmass InterchangeWorker UnrealPak UnrealEditor` |
+| macOS | `./Setup.command` then `./GenerateProjectFiles.command` | `Engine/Build/BatchFiles/Mac/Build.sh UnrealEditor Mac Development -architecture=arm64` |
+| Windows | `Setup.bat` then `GenerateProjectFiles.bat` | `Engine\Build\BatchFiles\Build.bat UnrealEditor Win64 Development` |
+
+Ensure ShaderCompileWorker, UnrealPak and the platform's UAT dependencies are installed or built. Finish platform setup and licensing outside CI. Do not put Epic source, account tokens or signing keys in this repository. The project scripts do not download the engine.
+
+### Building the game
+
+Run these from the **game** root. Substitute the actual installation path. To build just the editor module and content, replace the last command with `python3 tools/build.py --prepare-only` (`python` on Windows).
+
+**Linux or macOS (Bash)**
 
 ```bash
-export UE_ROOT="/Users/Shared/Epic Games/UE_5.8"
+export UE_ROOT="/path/to/UnrealEngine"
 python3 tools/build.py --check
-python3 tools/build.py --prepare-only
+python3 tools/build.py
 ```
 
 **Windows (PowerShell)**
 
 ```powershell
-$env:UE_ROOT = 'C:\Program Files\Epic Games\UE_5.8'
+$env:UE_ROOT = 'C:\Program Files\Epic Games\UE_5.9'
 python tools/build.py --check
-python tools/build.py --prepare-only
+python tools/build.py
 ```
 
 `--check` verifies local prerequisites only. `--prepare-only` builds `DriftglassGPEditor`, stages the original surface maps, converts the music to PCM, and launches Unreal Editor on the built-in Entry map. The [editor script](tools/prepare_editor.py) creates and saves `/Game/Generated/StartLine` with two PlayerStarts, seven material graphs, six textures and three looping SoundWaves. These engine-serialized files are generated locally rather than fabricated or checked in. **Run preparation before opening `DriftglassGP.uproject` for the first time.** Start a single standalone game; use the game's Split screen or LAN menu, not multiple PIE clients.
 
-To prepare **and package**, run `python3 tools/build.py` on Mac or `python tools/build.py` on Windows. The [build tool](tools/build.py) invokes `RunUAT` with `BuildCookRun`, `-build -cook -stage -pak -archive` and the configured map. Mac uses `-specifiedarchitecture=arm64+x86_64`. It checks architecture, PAK presence and the Mac LAN purpose string, applies a local ad-hoc Mac signature, and runs `-DGPTestRace` in the actual packaged Development executable. It requires the finish marker in the game's log before writing `.build/DriftglassGP-UE58-Mac-Development.zip` or `.build/DriftglassGP-UE58-Win64-Development.zip`. These are local development packages, not notarized or store-ready releases. There is no automated release or self-hosted runner.
+The [build tool](tools/build.py) invokes `RunUAT BuildCookRun` with the project, target, architecture, StartLine map and `-build -cook -stage -pak -iostore -package -archive -nodebuginfo`. It verifies the launcher, native executable (ELF x86_64, arm64 Mach-O or PE32+ x64), executable permissions and cooked PAK/IoStore data. It rejects source, editor programs and non-portable links. Mac builds include a LAN purpose string and are ad-hoc signed, not notarized. Windows builds are unsigned.
 
-References: [Epic Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine?application_version=5.8) · [Apple Xcode compatibility](https://developer.apple.com/xcode/system-requirements/) · [Epic Windows toolchain](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.8) · [Universal binaries](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-universal-binaries-for-macos-in-unreal-engine?application_version=5.8)
+The script **extracts the archive and starts that copy** with `-DGPTestRace`. Only a clean exit and a fresh lap finish marker in `Saved/Driftglass/packaged-lap.log` allow the archive and its `.sha256` sidecar into `.build/`. The diagnostic drives one lap using the game simulation with sound disabled; it does not replace a visual or multiplayer playtest.
+
+| Archive in `.build/` | After verifying the checksum and extracting the entire archive |
+| --- | --- |
+| `DriftglassGP-UE59-Linux-x86_64-Development.tar.gz` | Run `./DriftglassGP.sh`. Preserve filesystem permissions. |
+| `DriftglassGP-UE59-macOS-arm64-Development.zip` | Open `DriftglassGP.app`. |
+| `DriftglassGP-UE59-Windows-x64-Development.zip` | Run `DriftglassGP.exe` from the extracted root. |
+
+## GitHub Actions
+
+The [portable workflow](.github/workflows/portable.yml) runs on ordinary GitHub-hosted Ubuntu, macOS and Windows runners for branch pushes and pull requests. It never requests a machine with engine access or uploads a game. The [native workflow](.github/workflows/native.yml) is separate, manual and limited to the repository owner on the trusted `unreal-engine` default branch. It does not run on PRs, tags or pushes, and does not publish releases.
+
+Native packages require **dedicated, disposable, isolated** runners with the above prerequisites, `UE_ROOT` in the runner process environment, and labels `self-hosted`, `driftglass-ue59` plus the OS and architecture (`Linux`/`X64`, `macOS`/`ARM64`, `Windows`/`X64`). Use the protected `ue-native` environment restricted to the default branch with reviewer approval. Do not attach personal machines or grant a public PR access to a runner. Runner labels are not an access control: restrict the runner pool to this reviewed workflow and ref outside the repository, or leave native jobs disabled. Keep build hosts free of personal data, source credentials and production signing keys.
+
+1. Confirm each requested machine is online, idle and reserved for this exact commit. Set its **non-secret repository variable** `UE59_LINUX_SHA`, `UE59_MACOS_SHA` or `UE59_WINDOWS_SHA` to the full trusted commit SHA. Leave unavailable platforms unset. These are explicit operator reservations, not an automatic check of GitHub's runner inventory.
+2. Choose **Actions → Native games → Run workflow** and select one OS or `all`. A hosted preflight rejects missing or stale reservations before scheduling any native job. `all` needs all three reservations. Clear reservations on completion or loss of capacity.
+3. Each successful job verifies its checksum and uploads **only** the archive and sidecar under a unique platform, SHA, run and attempt name. Download the artifact and extract the GitHub wrapper first. Verify the inner archive with `sha256sum -c <file>.sha256` on Linux, `shasum -a 256 -c <file>.sha256` on macOS, or compare `Get-FileHash <file> -Algorithm SHA256` with the sidecar on Windows.
+
+References: [Epic Linux requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/linux-development-requirements-for-unreal-engine?application_version=5.9) · [Apple Xcode compatibility](https://developer.apple.com/xcode/system-requirements/) · [Epic Windows toolchain](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.9) · [Mac architecture options](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-universal-binaries-for-macos-in-unreal-engine?application_version=5.9)
 
 ## Test without the engine
 
@@ -64,7 +99,7 @@ With Python and a C++20 `clang++` toolchain, run `python3 tests/run.py` and `pyt
 
 The tests compile [the same simulation sources as the Unreal target](Source/DriftglassGP/Private/Sim), not a substitute implementation. They drive three laps per track, test racing lines, difficulty, steering, drift, boost, sector timing, recovery, split finish rules, replay interpolation, camera continuity, ghost validation, audio synthesis, sky UVs and the actual OBJ geometry. The UDP suite connects independent loopback sockets, drops selected packets, compares finish order and times, rematches, verifies disconnect handling and exercises eight active seats plus a refused ninth. It uses native OS sockets in the test process; the game's Unreal Sockets adapter and separate-machine play still require live verification. The packaging tests also check first includes and misplaced function definitions in the Unreal-facing source. This is a structural check, **not** Unreal compilation.
 
-Before a release, build on both targets, inspect the cooked materials, lighting, sound and controller mappings, run a split race and replay, persist and reload a ghost, then run Mac-to-Windows and Windows-to-Mac LAN races. Do not infer those results from portable CI.
+Before a release, build on all three targets, inspect the cooked materials, lighting, sound and controller mappings, run a split race and replay, persist and reload a ghost, then run mixed-platform LAN races with each OS as host. Do not infer those results from portable CI.
 
 ## Source and rights
 

@@ -1,6 +1,8 @@
-"""Prepare or package Driftglass GP with the host's existing Unreal 5.8 installation."""
+"""Prepare or package Driftglass GP with the host's existing Unreal 5.9.0 installation."""
 
 import argparse
+import ctypes.util
+import hashlib
 import json
 import os
 import platform
@@ -17,6 +19,10 @@ from zipfile import ZipFile
 from assets import ROOT, OUTPUT, SONGS, SURFACES, prepare
 
 PROJECT = ROOT / "DriftglassGP.uproject"
+OUT = ROOT / ".build"
+HOSTS = {"darwin": "Mac", "linux": "Linux", "win32": "Win64"}
+TARGETS = {"Mac": "macOS-arm64", "Linux": "Linux-x86_64", "Win64": "Windows-x64"}
+LINUX_SDK = "v26_clang-20.1.8-rockylinux8"
 STAGE = "/Game/Generated/StartLine"
 MODELS = ("Vela", "Kestrel", "Pulse", "Marina", "Solar", "Spire", "Grandstand")
 MATERIALS = ("Solid", "Paint", "Glass", "Asphalt", "Water", "Sky", "Ghost")
@@ -24,43 +30,76 @@ MATERIALS = ("Solid", "Paint", "Glass", "Asphalt", "Water", "Sky", "Ghost")
 
 def checked_engine(root, target):
     if not root:
-        raise RuntimeError("Set UE_ROOT or pass --engine with an existing UE 5.8 installation.")
+        raise RuntimeError("Set UE_ROOT or pass --engine with an existing UE 5.9.0 installation.")
     engine = Path(root).resolve() / "Engine"
     version = engine / "Build/Build.version"
     if not version.is_file():
         raise RuntimeError(f"No Unreal installation at {engine.parent}: missing Engine/Build/Build.version")
     data = json.loads(version.read_text(encoding="utf-8-sig"))
-    if (data.get("MajorVersion"), data.get("MinorVersion")) != (5, 8):
-        raise RuntimeError("This project targets Unreal Engine 5.8, not another engine version.")
+    if (data.get("MajorVersion"), data.get("MinorVersion"), data.get("PatchVersion")) != (5, 9, 0):
+        raise RuntimeError("This project targets Unreal Engine 5.9.0, not another engine version.")
     batch = engine / "Build/BatchFiles"
     if target == "Mac":
         editor = engine / "Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
         build, uat = batch / "Mac/Build.sh", batch / "RunUAT.sh"
+    elif target == "Linux":
+        editor = engine / "Binaries/Linux/UnrealEditor"
+        build, uat = batch / "Linux/Build.sh", batch / "RunUAT.sh"
     elif target == "Win64":
         editor = engine / "Binaries/Win64/UnrealEditor-Cmd.exe"
         build, uat = batch / "Build.bat", batch / "RunUAT.bat"
     else:
-        raise RuntimeError("Build on the target OS: macOS or Windows x64.")
+        raise RuntimeError("Build natively on Linux x86_64, macOS arm64 or Windows x64.")
     for path in (editor, build, uat):
         if not path.is_file():
             raise RuntimeError(f"Missing engine tool: {path}")
+        if target != "Win64" and not os.access(path, os.X_OK):
+            raise RuntimeError(f"Engine tool is not executable: {path}")
     return build, editor, uat
 
 
+def apple_version(label, version):
+    if not re.fullmatch(r"27(?:\.\d+){0,2}", version):
+        raise RuntimeError(f"Expected {label} 27.x, found {version!r}.")
+    parts = tuple(map(int, version.split(".")))
+    if parts > (27, 9, 0):
+        raise RuntimeError(f"{label} {version} exceeds the UE 5.9.0 Apple SDK limit of 27.9.0.")
+
+
 def mac_toolchain():
-    major, minor = map(int, platform.mac_ver()[0].split(".")[:2])
-    if not ((major == 15 and minor >= 6) or major == 26):
-        raise RuntimeError("Use a compatible Mac build host (macOS 15.6 through 26.x for Xcode 26.1.1).")
-    version = subprocess.check_output(["xcodebuild", "-version"], text=True)
-    if not re.search(r"^Xcode 26\.[0-3](\.|$)", version, flags=re.MULTILINE):
-        raise RuntimeError("Use a UE 5.8 compatible Xcode 26.0-26.3 toolchain; Xcode 26.4 is incompatible.")
+    if platform.machine() != "arm64" or not platform.mac_ver()[0].startswith("27."):
+        raise RuntimeError("Use native arm64 Python on an Apple Silicon Mac running macOS 27.x.")
+    version = subprocess.check_output(["xcodebuild", "-version"], text=True).strip()
+    apple_version("Xcode", version.partition("\n")[0].removeprefix("Xcode "))
+    sdk = subprocess.check_output(["xcrun", "--sdk", "macosx", "--show-sdk-version"], text=True)
+    apple_version("macOS SDK", sdk.strip())
     subprocess.run(["xcrun", "--sdk", "macosx", "--find", "metal"], check=True)
     subprocess.run(["xcrun", "--sdk", "macosx", "--find", "metallib"], check=True)
+
+
+def linux_toolchain(root):
+    if platform.machine() != "x86_64" or os.geteuid() == 0:
+        raise RuntimeError("Run the Linux build as a non-root user on an x86_64 host.")
+    libc, version = platform.libc_ver()
+    if libc != "glibc" or tuple(map(int, version.split(".")[:2])) < (2, 28):
+        raise RuntimeError("Linux requires glibc 2.28 or newer.")
+    default = Path(root) / "Engine/Extras/ThirdPartyNotUE/SDKs/HostLinux/Linux_x64" / LINUX_SDK
+    sdk = Path(os.environ.get("LINUX_MULTIARCH_ROOT") or default)
+    compiler = sdk / "x86_64-unknown-linux-gnu/bin/clang++"
+    if not compiler.is_file() or not os.access(compiler, os.X_OK):
+        raise RuntimeError(f"Install the UE Linux toolchain {LINUX_SDK}; missing {compiler}")
+    version = subprocess.check_output([compiler, "--version"], text=True)
+    if not re.search(r"\bclang version 20\.1\.8\b", version):
+        raise RuntimeError(f"UE 5.9.0 requires {LINUX_SDK}.")
+    if not ctypes.util.find_library("vulkan") or not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+        raise RuntimeError("The editor and game need a working desktop session and Vulkan driver.")
 
 
 def windows_toolchain():
     import winreg
 
+    if platform.machine().lower() not in ("amd64", "x86_64") or sys.maxsize <= 2**32:
+        raise RuntimeError("Use a 64-bit Python interpreter on a Windows x64 machine.")
     program_files = Path(os.environ["ProgramFiles(x86)"])
     vswhere = program_files / "Microsoft Visual Studio/Installer/vswhere.exe"
     if not vswhere.is_file():
@@ -83,15 +122,19 @@ def windows_toolchain():
 def commands(tools, target, dest):
     build, editor, uat = tools
     project = f"-project={PROJECT}"
-    build_editor = [build, "DriftglassGPEditor", target, "Development", project, "-WaitMutex"]
+    arch = "arm64" if target == "Mac" else "x64"
+    build_editor = [build, "DriftglassGPEditor", target, "Development", project, "-WaitMutex",
+                    f"-architecture={arch}"]
     # Explicitly bootstrap on Entry, since StartLine does not exist in a clean checkout.
     content = [editor, PROJECT, "/Engine/Maps/Entry", "-unattended", "-nosplash", "-NoSound", "-NoP4",
                "-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:EditorStartupMap=/Engine/Maps/Entry",
                f"-ExecutePythonScript={ROOT / 'tools/prepare_editor.py'}"]
     cook = [uat, "BuildCookRun", project, "-target=DriftglassGP", "-clientconfig=Development",
-            f"-platform={target}", f"-map={STAGE}", "-build", "-cook", "-stage", "-pak", "-archive",
+            f"-platform={target}", f"-specifiedarchitecture={arch}", f"-map={STAGE}",
+            "-build", "-cook", "-stage", "-pak", "-iostore", "-package", "-archive", "-nodebuginfo",
             f"-archivedirectory={dest}", "-unattended", "-nop4", "-utf8output"]
-    cook.append("-specifiedarchitecture=arm64+x86_64" if target == "Mac" else "-architecture=x64")
+    if target == "Win64":
+        cook.append("-prereqs")
     return build_editor, content, cook
 
 
@@ -104,62 +147,163 @@ def validate_content(generated, marker):
             raise RuntimeError(f"Editor preparation did not produce {file}")
 
 
-def validate_game(dest, target):
-    if not list(dest.rglob("*.pak")):
-        raise RuntimeError("No cooked PAK in archive")
+def check_payload(folder):
+    # Keep UAT's runtime libraries, not an engine checkout, editor or build cache.
+    for path in folder.rglob("*"):
+        name = path.name.lower()
+        if path.is_symlink():
+            if path.readlink().is_absolute() or not path.resolve(strict=True).is_relative_to(folder.resolve()):
+                raise RuntimeError(f"Non-portable package link: {path.relative_to(folder)}")
+        if (name in {".git", ".github", "source", "intermediate", "deriveddatacache", ".env"}
+                or name.startswith(("unrealeditor", "unrealbuildtool", "automationtool", "shadercompileworker"))
+                or path.suffix.lower() in {".cs", ".cpp", ".h", ".pdb", ".dsym", ".pem", ".p12", ".pfx", ".key", ".log"}):
+            raise RuntimeError(f"Non-runtime file in staged build: {path.relative_to(folder)}")
+
+
+def require_file(path, executable=False):
+    if not path.is_file() or path.stat().st_size == 0:
+        raise RuntimeError(f"Missing or empty game file: {path.name}")
+    if executable and not (path.stat().st_mode & 0o111):
+        raise RuntimeError(f"Missing executable mode: {path.name}")
+
+
+def check_cooked(game):
+    paks = game / "Content/Paks"
+    if not any(p.is_file() and p.stat().st_size for p in paks.glob("*.pak")):
+        raise RuntimeError("No cooked PAK in the game's Content/Paks directory")
+    indices = [p for p in paks.glob("*.utoc") if p.stem.lower() != "global"]
+    if not indices:
+        raise RuntimeError("Missing game IoStore index and data")
+    for toc in indices:
+        require_file(toc)
+        require_file(toc.with_suffix(".ucas"))
+
+
+def check_binary(binary, target):
+    require_file(binary, executable=target != "Win64")
     if target == "Mac":
-        bundles = list(dest.rglob("DriftglassGP.app"))
-        if len(bundles) != 1:
-            raise RuntimeError("Expected one Mac app in the UAT archive")
-        bundle = bundles[0]
-        plist = bundle / "Contents/Info.plist"
-        with plist.open("rb") as source:
-            data = plistlib.load(source)
-        binary = bundle / "Contents/MacOS" / data["CFBundleExecutable"]
-        arch = subprocess.check_output(["lipo", "-archs", binary], text=True).split()
-        if set(arch) != {"arm64", "x86_64"}:
-            raise RuntimeError(f"Not a universal executable: {arch}")
+        if "arm64" not in subprocess.check_output(["lipo", "-archs", binary], text=True).split():
+            raise RuntimeError("Missing Apple Silicon executable")
+        return
+    with binary.open("rb") as exe:
+        header = exe.read(64)
+        if target == "Linux":
+            if (len(header) != 64 or header[:7] != b"\x7fELF\x02\x01\x01"
+                    or struct.unpack_from("<HH", header, 16) not in ((2, 62), (3, 62))):
+                raise RuntimeError("Not a Linux x86_64 ELF executable")
+        elif target == "Win64":
+            if len(header) != 64 or header[:2] != b"MZ":
+                raise RuntimeError(f"Invalid Windows executable: {binary.name}")
+            exe.seek(struct.unpack_from("<I", header, 60)[0])
+            pe = exe.read(26)
+            if pe[:6] != b"PE\0\0\x64\x86" or pe[24:26] != b"\x0b\x02":
+                raise RuntimeError("Not a Windows x64 PE32+ executable")
+        else:
+            raise RuntimeError(f"Unsupported target: {target}")
+
+
+def validate_mac(folder, sign):
+    bundle = folder / "DriftglassGP.app"
+    plist = bundle / "Contents/Info.plist"
+    with plist.open("rb") as source:
+        data = plistlib.load(source)
+    if data.get("CFBundleExecutable") != "DriftglassGP":
+        raise RuntimeError("Unexpected Mac application executable")
+    binary = bundle / "Contents/MacOS/DriftglassGP"
+    check_binary(binary, "Mac")
+    if sign:
         if not data.get("NSLocalNetworkUsageDescription"):
             data["NSLocalNetworkUsageDescription"] = "Driftglass GP connects to friends on your LAN for private races."
             with plist.open("wb") as output:
                 plistlib.dump(data, output)
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", bundle], check=True)
-        subprocess.run(["codesign", "--verify", "--strict", "--deep", bundle], check=True)
-    else:
-        games = list(dest.glob("**/DriftglassGP/Binaries/Win64/DriftglassGP.exe"))
-        if len(games) != 1:
-            raise RuntimeError("Expected one Windows x64 Development executable in the UAT archive")
-        binary = games[0]
-        with binary.open("rb") as exe:
-            exe.seek(60)
-            exe.seek(struct.unpack("<I", exe.read(4))[0])
-            if exe.read(6) != b"PE\0\0\x64\x86":
-                raise RuntimeError("Not a Windows x64 executable")
+    if not data.get("NSLocalNetworkUsageDescription"):
+        raise RuntimeError("Missing Mac local network usage description")
+    subprocess.run(["codesign", "--verify", "--strict", "--deep", bundle], check=True)
     return binary
 
 
-def package(target, dest):
-    binary = validate_game(dest, target)
-    log = OUTPUT / "packaged-lap.log"
+def validate_game(folder, target, *, sign=False):
+    check_payload(folder)
+    runtime = folder / "DriftglassGP.app/Contents/UE" if target == "Mac" else folder
+    game = runtime / "DriftglassGP"
+    check_cooked(game)
+    if target == "Mac":
+        return validate_mac(folder, sign)
+    if target == "Linux":
+        launcher = folder / "DriftglassGP.sh"
+        binary = game / "Binaries/Linux/DriftglassGP"
+        require_file(launcher, executable=True)
+        check_binary(binary, target)
+        if binary.relative_to(folder).as_posix() not in launcher.read_text(encoding="utf-8-sig"):
+            raise RuntimeError("Linux launcher does not reference the staged game")
+        return launcher
+    if target != "Win64":
+        raise RuntimeError(f"Unsupported target: {target}")
+    launcher = folder / "DriftglassGP.exe"
+    check_binary(launcher, target)
+    check_binary(game / "Binaries/Win64/DriftglassGP.exe", target)
+    return launcher
+
+
+def smoke(binary, log):
     log.unlink(missing_ok=True)
     subprocess.run([binary, "-DGPTestRace", "-unattended", "-NoSound", "-nosplash", "-windowed",
                     "-ResX=1280", "-ResY=720", f"-abslog={log}"], cwd=binary.parent,
                    check=True, timeout=300)
-    if not log.is_file() or "DGP PACKAGED LAP PASSED" not in log.read_text(encoding="utf8", errors="replace"):
+    if not log.is_file() or not re.search(r"DGP PACKAGED LAP PASSED: [1-9]\d*\.\d{3}\b",
+                                          log.read_text(encoding="utf8", errors="replace")):
         raise RuntimeError(f"The packaged game did not finish its test lap. Inspect {log}")
-    for file in ("PLAYING.txt", "LICENSE"):
-        shutil.copyfile(ROOT / file, dest / file)
-    name = f"DriftglassGP-UE58-{target}-Development.zip"
-    archive = dest.parent / name
-    if target == "Mac":
-        subprocess.run(["ditto", "-c", "-k", dest, archive], check=True)
+
+
+def archive_name(target):
+    extension = "tar.gz" if target == "Linux" else "zip"
+    return f"DriftglassGP-UE59-{TARGETS[target]}-Development.{extension}"
+
+
+def archive_game(target, folder, archive, extracted):
+    extracted.mkdir()
+    if target == "Linux":
+        # Keep Unix executable modes and relative library symlinks across upload.
+        subprocess.run(["tar", "--numeric-owner", "--owner=0", "--group=0",
+                        "-czf", archive, "-C", folder, "."], check=True)
+        subprocess.run(["tar", "-xzf", archive, "-C", extracted], check=True)
+    elif target == "Mac":
+        subprocess.run(["ditto", "-c", "-k", folder, archive], check=True)
+        subprocess.run(["ditto", "-x", "-k", archive, extracted], check=True)
     else:
-        shutil.make_archive(str(archive.with_suffix("")), "zip", dest)
-    with ZipFile(archive) as package_file:
-        if package_file.testzip() or not any(p.endswith(".pak") for p in package_file.namelist()):
-            raise RuntimeError("Development ZIP failed the integrity check.")
-    archive.replace(ROOT / ".build" / name)
-    print(f"Packaged lap passed: .build/{name}. Development build only; nothing uploaded.")
+        shutil.make_archive(str(archive.with_suffix("")), "zip", folder)
+        with ZipFile(archive) as zipped:
+            zipped.extractall(extracted)
+
+
+def checksum(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024*1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def package(target, dest):
+    # UAT omits the extra directory if a parent already starts with its platform name.
+    folder = dest / ("Windows" if target == "Win64" else target)
+    if not folder.is_dir():
+        folder = dest
+    validate_game(folder, target, sign=True)
+    for file in ("PLAYING.txt", "LICENSE"):
+        shutil.copyfile(ROOT / file, folder / file)
+    name = archive_name(target)
+    archive = dest.parent / name
+    extracted = dest.parent / "Extracted"
+    archive_game(target, folder, archive, extracted)
+    smoke(validate_game(extracted, target), OUTPUT / "packaged-lap.log")
+    digest = checksum(archive)
+    sidecar = archive.with_name(name + ".sha256")
+    sidecar.write_text(f"{digest}  {name}\n", encoding="ascii", newline="\n")
+    archive.replace(OUT / name)
+    sidecar.replace(OUT / sidecar.name)
+    print(f"Packaged lap passed: {digest}  {name}")
 
 
 def main():
@@ -169,7 +313,7 @@ def main():
     mode.add_argument("--check", action="store_true", help="Check prerequisites only")
     mode.add_argument("--prepare-only", action="store_true", help="Build the editor target and create content only")
     args = parser.parse_args()
-    target = {"darwin": "Mac", "win32": "Win64"}.get(sys.platform)
+    target = HOSTS.get(sys.platform)
     tools = checked_engine(args.engine, target)
     if not shutil.which("ffmpeg"):
         raise RuntimeError("ffmpeg is required for preparing the soundtrack.")
@@ -179,16 +323,20 @@ def main():
     for name in SURFACES:
         if not (ROOT / f"Art/Surfaces/{name}.png").is_file():
             raise RuntimeError(f"Missing {name}.png")
+    for source, _, _ in SONGS:
+        require_file(ROOT / f"Art/Music/{source}.ogg")
     if target == "Mac":
         mac_toolchain()
+    elif target == "Linux":
+        linux_toolchain(args.engine)
     else:
         windows_toolchain()
     if args.check:
         print("Local tool checks passed. No UE compilation or packaging requested.")
         return
     prepare()
-    (ROOT / ".build").mkdir(exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=ROOT / ".build") as work:
+    OUT.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=OUT) as work:
         dest = Path(work) / "Archive"
         build, content, cook = commands(tools, target, dest)
         subprocess.run(build, cwd=ROOT, check=True)
