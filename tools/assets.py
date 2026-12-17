@@ -1,52 +1,27 @@
-"""Build the source textures and convert our original Vorbis recordings for the UE importer."""
+"""Stage baked surface maps and convert our original Vorbis recordings for the UE importer."""
 
-import math
-import random
+import shutil
 import struct
 import subprocess
 import wave
-import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "Saved/Driftglass"
 SONGS = (("glasswater", "Saltlight", 120), ("saffron", "MirageRun", 320/3), ("ion", "TidalCircuit", 96))
+SURFACES = {"Tarmac": 2048, "Aggregate": 2048, "Ripples": 1024}
 
 
-def png(path, size, pixels):
-    def chunk(kind, data):
-        return (struct.pack(">I", len(data)) + kind + data
-                + struct.pack(">I", zlib.crc32(kind + data)))
-
-    rows = b"".join(b"\x00" + pixels[i:i+size*3] for i in range(0, len(pixels), size*3))
-    path.write_bytes(b"\x89PNG\r\n\x1a\n"
-                     + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
-                     + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
-
-
-def textures(size=512):
-    rng = random.Random(2196)
-    masks, normal, waves = bytearray(), bytearray(), bytearray()
-    grain = [rng.random() for _ in range(size*size)]
-
-    def encode(x, y):
-        length = math.sqrt(1 + x*x + y*y)
-        return tuple(round(127.5 + 127.5*v/length) for v in (x, y, 1))
-
-    for y in range(size):
-        for x in range(size):
-            i = x + y*size
-            a, b = x*math.tau/size, y*math.tau/size
-            n = grain[i]
-            wet = (0.53 + 0.19*math.sin(3*a + math.cos(5*b)) + 0.19*math.cos(4*b + math.sin(a*3))
-                   + 0.069*math.sin(a*13+b*7) + 0.062*n)
-            masks.extend((round(142 + 106*n), round(181 + n*68), round(min(1, max(0.21, wet*1.42))*255)))
-            normal.extend(encode((grain[y*size + (x+1) % size]-n)*0.26,
-                                 (grain[(i+size) % len(grain)]-n)*0.26))
-            waves.extend(encode(0.15*math.cos(6*a+5*b) + 0.09*math.sin(11*a+4*b),
-                                0.32*math.sin(9*b + math.sin(5*a)) + 0.11*math.sin(22*b+13*a)))
-    for name, pixels in (("Tarmac", masks), ("Aggregate", normal), ("Ripples", waves)):
-        png(OUTPUT / f"{name}.png", size, pixels)
+def textures(destination):
+    for name, size in SURFACES.items():
+        source = ROOT / f"Art/Surfaces/{name}.png"
+        with source.open("rb") as png:
+            header = png.read(26)
+        if (not header.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR")
+                or header[16:24] != struct.pack(">II", size, size)
+                or header[25:26] not in (b"\x02", b"\x06")):
+            raise RuntimeError(f"Expected a {size}x{size} RGB surface: {source.name}")
+        shutil.copyfile(source, destination / source.name)
 
 
 def prepare():
@@ -60,7 +35,7 @@ def prepare():
             if (sample.getnchannels() != 2 or sample.getframerate() != 48000 or sample.getsampwidth() != 2
                     or abs(sample.getnframes() / 48000 - duration) > 0.05):
                 raise RuntimeError(f"Unexpected PCM format or length for {name}")
-    textures()
+    textures(OUTPUT)
     print(f"Prepared three stereo masters and three tileable texture maps in {OUTPUT}")
 
 

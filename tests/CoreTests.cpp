@@ -199,6 +199,16 @@ static void artwork()
         };
         for (auto& mesh : landscape.sections) inspect(mesh);
         inspect(landscape.asphalt);
+        const auto& seam = landscape.asphalt.vertices[landscape.asphalt.vertices.size()-2];
+        REQUIRE(std::abs(seam.u-std::round(seam.u)) < 1e-6);
+        REQUIRE(seam.u > 1);
+        for (const auto& vertex : landscape.asphalt.vertices)
+        {
+            const auto frame = track.frame(vertex.u*track.length/seam.u);
+            REQUIRE(vertex.tangent.dot(frame.forward) > 0.9999);
+            REQUIRE(std::abs(vertex.normal.dot(vertex.tangent)) < 0.0001);
+            REQUIRE(vertex.normal.cross(vertex.tangent).dot(frame.right) > 0.9999);
+        }
         inspect(landscape.water);
         inspect(landscape.signs);
         inspect(landscape.horizon);

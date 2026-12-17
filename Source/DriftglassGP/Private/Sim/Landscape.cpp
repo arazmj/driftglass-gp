@@ -122,6 +122,7 @@ void road(Landscape& scene, const Track& track)
 {
     const int count = static_cast<int>(std::ceil(track.length/2.8));
     const double step = track.length/count;
+    const double tiles = std::round(track.length/5.5);
     const RGB deck = track.id == 2 ? 0x34344b : 0x525460;
     const RGB accent = std::array<RGB,3>{Coral,Gold,Rose}[track.id];
     const RGB rail = std::array<RGB,3>{0x247a86,0x8e4a40,0x2d275d}[track.id];
@@ -138,7 +139,7 @@ void road(Landscape& scene, const Track& track)
             {
                 const double x = tread[j-1]*side, y = tread[j]*side;
                 auto vertex = [&](int k, const Frame& f, double d, double s) {
-                    return Vertex{f.at(0,s,0),mix(deck,Ink,wear[k]),f.up,d/5.5,s/5.5};
+                    return Vertex{f.at(0,s,0),mix(deck,Ink,wear[k]),f.up,d*tiles/track.length,s/5.5,f.forward};
                 };
                 const auto p = vertex(j-1,a,i*step,x), q = vertex(j-1,b,(i+1)*step,x);
                 const auto r = vertex(j,b,(i+1)*step,y), t = vertex(j,a,i*step,y);

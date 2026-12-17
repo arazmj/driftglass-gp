@@ -172,7 +172,8 @@ void FDriftScene::Surface(UProceduralMeshComponent* Component, const dg::Mesh& D
             const FVector N = Direction(Vertex.normal.dot(Vertex.normal) > 0.1 ? Vertex.normal : Normal);
             Positions.Add(Cm(Vertex.pos));
             Normals.Add(N);
-            const FVector T = FVector::CrossProduct(FMath::Abs(N.Y) < 0.95 ? FVector::RightVector : FVector::UpVector,N);
+            const FVector T = Vertex.tangent.dot(Vertex.tangent) > 0.1 ? Direction(Vertex.tangent) :
+                FVector::CrossProduct(FMath::Abs(N.Y) < 0.95 ? FVector::RightVector : FVector::UpVector,N);
             Tangents.Emplace(T.GetSafeNormal(),false);
             UV.Emplace(Vertex.u,Vertex.v);
             Colors.Add(Linear(Vertex.color));

@@ -21,6 +21,8 @@ Glasswater Key crosses a suspension bridge above the marina. Saffron Ridge climb
 
 The Vela, Kestrel and Pulse are [authored meshes](Content/Models), not box cars assembled at runtime. The loader preserves their normals, material groups and four wheel pivots. The renderer uses Unreal procedural mesh sections, clear-coat paint, smoked glazing, metal, emissive light clusters, moving headlamps, shadowed sunlight, sky capture, screen-space reflections and fog. Choose **Clear**, **Rain** or **Mist**; rain changes road roughness and puddle coverage, darkens the sky and adds spray to the view. Weather is visual and doesn't change lap physics.
 
+The [surface artwork](Art/Surfaces) includes 2048×2048 tarmac masks and aggregate normals, plus 1024×1024 water normals. The road's UVs and tangents follow the spline. Tarmac red controls aggregate brightness, green modulates dry roughness and blue controls wet coverage. Puddles smooth the normal map as well as lowering roughness, so reflections don't break up like dry asphalt.
+
 Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. [Controls and LAN play](PLAYING.txt)
 
 ## Build on a supported machine
@@ -50,7 +52,7 @@ python tools/build.py --check
 python tools/build.py --prepare-only
 ```
 
-`--check` verifies local prerequisites only. `--prepare-only` builds `DriftglassGPEditor`, generates seamless asphalt and water maps, converts the music to PCM, and launches Unreal Editor on the built-in Entry map. The [editor script](tools/prepare_editor.py) creates and saves `/Game/Generated/StartLine` with two PlayerStarts, seven material graphs, three textures and three looping SoundWaves. These engine-serialized files are generated locally rather than fabricated or checked in. **Run preparation before opening `DriftglassGP.uproject` for the first time.** Start a single standalone game; use the game's Split screen or LAN menu, not multiple PIE clients.
+`--check` verifies local prerequisites only. `--prepare-only` builds `DriftglassGPEditor`, stages the original surface maps, converts the music to PCM, and launches Unreal Editor on the built-in Entry map. The [editor script](tools/prepare_editor.py) creates and saves `/Game/Generated/StartLine` with two PlayerStarts, seven material graphs, three textures and three looping SoundWaves. These engine-serialized files are generated locally rather than fabricated or checked in. **Run preparation before opening `DriftglassGP.uproject` for the first time.** Start a single standalone game; use the game's Split screen or LAN menu, not multiple PIE clients.
 
 To prepare **and package**, run `python3 tools/build.py` on Mac or `python tools/build.py` on Windows. The [build tool](tools/build.py) invokes `RunUAT` with `BuildCookRun`, `-build -cook -stage -pak -archive` and the configured map. Mac uses `-specifiedarchitecture=arm64+x86_64`. It checks architecture, PAK presence and the Mac LAN purpose string, applies a local ad-hoc Mac signature, and runs `-DGPTestRace` in the actual packaged Development executable. It requires the finish marker in the game's log before writing `.build/DriftglassGP-UE58-Mac-Development.zip` or `.build/DriftglassGP-UE58-Win64-Development.zip`. These are local development packages, not notarized or store-ready releases. There is no automated release or self-hosted runner.
 

@@ -16,6 +16,7 @@ struct Vertex
     RGB color;
     Point normal{};
     double u = 0, v = 0;
+    Point tangent{};
 };
 
 struct Mesh

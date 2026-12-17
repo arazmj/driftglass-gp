@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
-from assets import ROOT, OUTPUT, SONGS, prepare
+from assets import ROOT, OUTPUT, SONGS, SURFACES, prepare
 
 PROJECT = ROOT / "DriftglassGP.uproject"
 STAGE = "/Game/Generated/StartLine"
@@ -86,6 +86,7 @@ def commands(tools, target, dest):
     build_editor = [build, "DriftglassGPEditor", target, "Development", project, "-WaitMutex"]
     # Explicitly bootstrap on Entry, since StartLine does not exist in a clean checkout.
     content = [editor, PROJECT, "/Engine/Maps/Entry", "-unattended", "-nosplash", "-NoSound", "-NoP4",
+               "-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:EditorStartupMap=/Engine/Maps/Entry",
                f"-ExecutePythonScript={ROOT / 'tools/prepare_editor.py'}"]
     cook = [uat, "BuildCookRun", project, "-target=DriftglassGP", "-clientconfig=Development",
             f"-platform={target}", f"-map={STAGE}", "-build", "-cook", "-stage", "-pak", "-archive",
@@ -94,12 +95,11 @@ def commands(tools, target, dest):
     return build_editor, content, cook
 
 
-def validate_content():
+def validate_content(generated, marker):
     files = ["StartLine.umap"]
-    files.extend(f"{item}.uasset" for item in (*MATERIALS, "Tarmac", "Aggregate", "Ripples"))
+    files.extend(f"{item}.uasset" for item in (*MATERIALS, *SURFACES))
     files.extend(f"{name}.uasset" for _, name, _ in SONGS)
-    generated = ROOT / "Content/Generated"
-    for file in [OUTPUT / "prepared.txt", *(generated / name for name in files)]:
+    for file in [marker, *(generated / name for name in files)]:
         if not file.is_file() or not file.stat().st_size:
             raise RuntimeError(f"Editor preparation did not produce {file}")
 
@@ -176,6 +176,9 @@ def main():
     for name in MODELS:
         if not (ROOT / f"Content/Models/{name}.obj").is_file():
             raise RuntimeError(f"Missing {name}.obj")
+    for name in SURFACES:
+        if not (ROOT / f"Art/Surfaces/{name}.png").is_file():
+            raise RuntimeError(f"Missing {name}.png")
     if target == "Mac":
         mac_toolchain()
     else:
@@ -189,9 +192,10 @@ def main():
         dest = Path(work) / "Archive"
         build, content, cook = commands(tools, target, dest)
         subprocess.run(build, cwd=ROOT, check=True)
-        (OUTPUT / "prepared.txt").unlink(missing_ok=True)
+        marker = OUTPUT / "prepared.txt"
+        marker.unlink(missing_ok=True)
         subprocess.run(content, cwd=ROOT, check=True)
-        validate_content()
+        validate_content(ROOT / "Content/Generated", marker)
         if not args.prepare_only:
             subprocess.run(cook, cwd=ROOT, check=True)
             package(target, dest)

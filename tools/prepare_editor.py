@@ -25,22 +25,34 @@ def save(asset):
 def import_asset(name, suffix):
     task = ue.AssetImportTask()
     task.filename = str(INPUT / (name + suffix))
+    require(Path(task.filename).is_file(), f"Missing input {task.filename}")
     task.destination_path = FOLDER
     task.destination_name = name
     task.automated = True
+    task.async_ = False
     task.replace_existing = True
     task.replace_existing_settings = True
     task.save = True
     TOOLS.import_asset_tasks([task])
-    return require(ASSETS.load_asset(f"{FOLDER}/{name}"), f"Could not import {task.filename}")
+    path = f"{FOLDER}/{name}.{name}"
+    imported = [obj.get_path_name() for obj in task.get_objects()]
+    require(path in imported or path in task.imported_object_paths,
+            f"Import did not create or update {path}: {imported}")
+    return require(ASSETS.load_asset(path), f"Cannot load imported asset {path}")
 
 
 def texture(name, normal):
     image = import_asset(name, ".png")
+    require(isinstance(image, ue.Texture2D), f"Expected Texture2D {name}")
+    target = 1024 if name == "Ripples" else 2048
+    size = (image.blueprint_get_size_x(), image.blueprint_get_size_y())
+    require(size == (target, target), f"Unexpected dimensions for {name}: {size}")
     image.set_editor_property("srgb", False)
-    image.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_NORMALMAP
-                              if normal else ue.TextureCompressionSettings.TC_MASKS)
+    compression = ue.TextureCompressionSettings.TC_NORMALMAP if normal else ue.TextureCompressionSettings.TC_MASKS
+    image.set_editor_property("compression_settings", compression)
     save(image)
+    require(not image.get_editor_property("srgb") and image.get_editor_property("compression_settings") == compression,
+            f"Incorrect sampling settings for {name}")
     return image
 
 
@@ -48,6 +60,7 @@ def material(name, images):
     path = f"{FOLDER}/{name}"
     if ASSETS.does_asset_exist(path):
         asset = ASSETS.load_asset(path)
+        require(isinstance(asset, ue.Material), f"Expected a generated material at {path}")
         GRAPH.delete_all_material_expressions(asset)
     else:
         asset = require(TOOLS.create_asset(name, FOLDER, ue.Material, ue.MaterialFactoryNew()), path)
@@ -115,7 +128,15 @@ def material(name, images):
             rough = blend(dry, node(ue.MaterialExpressionConstant, -727, 670, r=0.064), wet, -481, 307)
             dark = multiply(grain, node(ue.MaterialExpressionConstant, -777, 63, r=0.51), -585, 103)
             color = blend(grain, dark, wet, -393, -98)
-            output(sample("Aggregate", True), MP.MP_NORMAL)
+            # Puddles cover the aggregate. Blend toward the tangent-space +Z
+            # normal, then renormalize so the wet highlights remain coherent.
+            flat = node(ue.MaterialExpressionConstant3Vector, -1230, 966,
+                        constant=ue.LinearColor(0, 0, 1, 1))
+            coverage = multiply(wet, node(ue.MaterialExpressionConstant, -984, 870, r=0.93), -753, 802)
+            smooth = blend(sample("Aggregate", True), flat, coverage, -494, 785)
+            normal = node(ue.MaterialExpressionNormalize, -253, 771)
+            connect(smooth, normal)
+            output(normal, MP.MP_NORMAL)
         if name == "Water":
             flow = node(ue.MaterialExpressionPanner, -1680, 680, speed_x=0.023, speed_y=0.049)
             ripple = sample("Ripples", True)
@@ -135,18 +156,26 @@ def material(name, images):
 
 
 def run():
+    require((ROOT / "DriftglassGP.uproject").is_file(), f"Wrong UE project root: {ROOT}")
+    ue.AssetRegistryHelpers.get_asset_registry().wait_for_completion()
+    if not ASSETS.does_directory_exist(FOLDER):
+        require(ASSETS.make_directory(FOLDER), f"Cannot create package directory {FOLDER}")
     for name in ("Saltlight", "MirageRun", "TidalCircuit"):
         audio = import_asset(name, ".wav")
         require(isinstance(audio, ue.SoundWave), f"Expected SoundWave {name}")
+        require(audio.get_editor_property("num_channels") == 2 and audio.get_editor_property("duration") > 90,
+                f"Unexpected channels or duration for {name}")
         audio.set_editor_property("looping", True)
         audio.set_editor_property("compression_quality", 86)
         save(audio)
+        require(audio.get_editor_property("looping"), f"Looping not enabled for {name}")
     images = {key: texture(key, key != "Tarmac") for key in ("Tarmac", "Aggregate", "Ripples")}
     for name in ("Solid", "Paint", "Glass", "Asphalt", "Water", "Sky", "Ghost"):
         material(name, images)
     levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
     stage = FOLDER + "/StartLine"
-    exists = ASSETS.does_asset_exist(stage)
+    map_file = ROOT / "Content/Generated/StartLine.umap"
+    exists = map_file.is_file()
     if exists:
         require(levels.load_level(stage), "Cannot open the race map")
     else:
@@ -157,6 +186,9 @@ def run():
         require(actors.spawn_actor_from_class(ue.PlayerStart, ue.Vector(-750, i*400, 500)), "PlayerStart failed")
     if not exists or len(starts) < 2:
         require(levels.save_current_level(), "Cannot save StartLine")
+    require(map_file.is_file() and map_file.stat().st_size, "Missing StartLine map package")
+    require(sum(isinstance(a, ue.PlayerStart) for a in actors.get_all_level_actors()) >= 2,
+            "The grid requires two local player starts")
     (INPUT / "prepared.txt").write_text("StartLine ready\n", encoding="utf-8")
     ue.log("Driftglass: prepared native materials, SoundWaves and StartLine.")
 

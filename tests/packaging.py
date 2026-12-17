@@ -10,9 +10,17 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 import build
+import assets
 
 
 class Packaging(unittest.TestCase):
+    def test_surface_maps_reach_importer_unchanged(self):
+        with tempfile.TemporaryDirectory() as work:
+            output = Path(work)
+            assets.textures(output)
+            for name in ("Tarmac.png", "Aggregate.png", "Ripples.png"):
+                self.assertEqual((output / name).read_bytes(), (root / "Art/Surfaces" / name).read_bytes())
+
     def test_missing_engine_or_incompatible_version_stops(self):
         with tempfile.TemporaryDirectory() as work:
             with self.assertRaisesRegex(RuntimeError, "No Unreal installation"):
@@ -46,6 +54,16 @@ class Packaging(unittest.TestCase):
             for target in ("Mac", "Win64"):
                 with self.assertRaisesRegex(RuntimeError, "No cooked PAK"):
                     build.validate_game(Path(work), target)
+
+    def test_editor_must_finish_and_save_map(self):
+        with tempfile.TemporaryDirectory() as work:
+            generated = Path(work) / "Generated"
+            marker = Path(work) / "prepared.txt"
+            with self.assertRaisesRegex(RuntimeError, "prepared.txt"):
+                build.validate_content(generated, marker)
+            marker.write_text("StartLine ready")
+            with self.assertRaisesRegex(RuntimeError, "StartLine.umap"):
+                build.validate_content(generated, marker)
 
 
 if __name__ == "__main__":
