@@ -1,0 +1,231 @@
+#include "Test.h"
+#include "Ghost.h"
+#include "Model.h"
+#include "Replay.h"
+#include "Synth.h"
+#include <algorithm>
+#include <fstream>
+#include <set>
+
+using namespace dg;
+
+static void raceTests()
+{
+    const Driver pilot{"Jet", 0, 0};
+    const Driver rival{"Ace", 1, 2};
+    for (int course = 0; course < CourseCount; ++course)
+    {
+        Race race({course, 3, 1}, Mode::Circuit, {pilot});
+        const Track& track = race.track;
+        REQUIRE(std::abs(track.length - std::array{1985,2200,2196}[course]) < 1.0);
+        REQUIRE((track.frame(-8).center - track.frame(track.length-8).center).length() < 1e-6);
+        for (int i = 0; i < 300; ++i)
+        {
+            const Frame f = track.frame(track.length * i / 300);
+            REQUIRE(std::abs(f.forward.dot(f.right)) < 0.00001);
+            REQUIRE(f.up.z > 0.97);
+        }
+        REQUIRE(race.cars.size() == 8 && race.firstHuman == 4);
+        Car& car = race.cars[race.firstHuman];
+        Replay tape;
+        car.input.throttle = 1;
+        const double start = car.distance;
+        for (int i = 0; i < 180; ++i) race.step();
+        REQUIRE(car.distance == start && car.speed == 0);
+        int gates = 0, hits = 0;
+        double total = 0;
+        for (int i = 0; i < 200*60 && !race.complete; ++i)
+        {
+            car.input = race.autopilot(car);
+            race.step();
+            tape.record(race);
+            if (car.impact > 0.47) ++hits;
+            if (car.nextGate - 1 != gates)
+            {
+                ++gates;
+                REQUIRE(car.nextGate == gates + 1);
+                REQUIRE(car.distance >= gates * track.length / Sectors);
+                if (gates % Sectors == 0) total += car.lastLap;
+            }
+        }
+        REQUIRE(race.complete && gates == 18 && hits <= 3);
+        REQUIRE(std::abs(total - car.finish) < 1e-6 && car.best > 20.0);
+        REQUIRE(race.cars[race.standings().front()].finish > 0);
+        REQUIRE(tape.duration() > 80 && tape.duration() <= total + Step);
+        std::vector<Car> scene;
+        tape.sample(tape.duration(), scene);
+        REQUIRE(scene.size() == race.cars.size() && scene[4].finish == car.finish);
+        tape.sample(12.429,scene);
+        REQUIRE(scene[4].distance > 0 && scene[4].distance < track.length);
+        const auto d = scene[4].distance;
+        tape.sample(12.44,scene);
+        REQUIRE(scene[4].distance > d && scene[4].distance < d + 1.2);
+        REQUIRE(car.lapsDone() == 3 && race.complete);
+        for (double t = 0; t < 16; t += 0.25)
+        {
+            View v = t < 6 ? introduction(track,car,t) : broadcast(track,scene[4],t);
+            REQUIRE((v.target-v.position).length() > 2);
+            REQUIRE((v.target-v.position).cross(v.up).length() > 1);
+        }
+        std::printf("%s: %.1f m, three laps %.3f s, %d impacts\n", CourseNames[course], track.length, car.finish, hits);
+    }
+
+    Race split({0, 1, 1}, Mode::Split, {pilot, rival});
+    std::set<int> paints;
+    for (const auto& car : split.cars) paints.insert(car.driver.paint);
+    REQUIRE(paints.size() == 8);
+    Car& left = split.cars[split.firstHuman];
+    Car& right = split.cars[split.firstHuman + 1];
+    for (int i = 0; i < 120 * 60 && !split.complete; ++i)
+    {
+        left.input = split.autopilot(left);
+        split.step();
+    }
+    REQUIRE(split.complete && left.finish > 0 && right.finish == 0 && split.grace == 0);
+    REQUIRE(std::abs(split.clock - left.finish - Grace) <= Step * 2);
+    double previous = 90;
+    for (int level = 0; level < 3; ++level)
+    {
+        Race session({1, 1, level}, Mode::Trial, {pilot});
+        for (int i = 0; i < 90*60 && !session.complete; ++i)
+        {
+            session.cars[0].input = session.autopilot(session.cars[0]);
+            session.step();
+        }
+        REQUIRE(session.complete && session.clock < previous);
+        previous = session.clock;
+    }
+}
+
+static void handlingAndGhost()
+{
+    Race race({0, 3, 1}, Mode::Trial, {{"Jet", 2, 0}});
+    Car& car = race.cars[0];
+    Ghost ghost;
+    auto step = [&](int n, Controls cmd) {
+        for (int i = 0; i < n; ++i)
+        {
+            car.input = cmd;
+            race.step();
+            ghost.update(race);
+        }
+    };
+    step(276, {0, 1, false, true});
+    REQUIRE(car.speed > 28 && car.boost < 0.13);
+    step(34, {0.8, 1, true});
+    REQUIRE(car.drift >= 0.48 && car.offset > 0.5);
+    step(1, {});
+    REQUIRE(car.turbo > 0.0 && car.boost > 0.2);
+    const double before = car.distance;
+    step(1, {0, 0, false, false, true});
+    REQUIRE(std::abs(car.distance - before) < 0.26 && std::abs(car.offset) < 0.001 && car.speed <= 15);
+    for (int i = 0; i < 180*60 && !race.complete; ++i)
+        step(1, race.autopilot(car));
+    REQUIRE(race.complete && ghost.improved && ghost.best == car.best);
+    const Bytes data = ghost.encode();
+    Ghost playback;
+    REQUIRE(playback.load(data, race.track) && playback.model == car.driver.model);
+    REQUIRE(std::abs(playback.sample(15).distance - ghost.sample(15).distance) < 0.001);
+    REQUIRE(playback.sample(15).distance > playback.sample(14).distance);
+    REQUIRE(!playback.load(data, Track(1)));
+    REQUIRE(!playback.load(std::span(data).first(11), race.track));
+    REQUIRE(!playback.load(std::span(data).first(data.size()-1), race.track));
+    Bytes bad = data;
+    std::fill(bad.begin()+10, bad.begin()+14, 255);
+    REQUIRE(!playback.load(bad, race.track));
+    REQUIRE(std::abs(playback.best - car.best) < 0.001);
+
+    Race pad({2, 1, 1}, Mode::Trial, {{"Lap", 1, 2}});
+    Car& driver = pad.cars.front();
+    pad.tick = 210;
+    driver.speed = 40;
+    driver.distance = pad.track.pad(0) - 0.1;
+    driver.offset = pad.track.padLane(0);
+    pad.step();
+    REQUIRE(driver.flash > 0.9 && driver.boost > 0.75 && driver.nextPad == 1);
+    std::puts("Split finish window, AI pace, drift, pad, recovery and ghost round-trip passed");
+}
+
+static void artwork()
+{
+    Model model;
+    std::string error;
+    REQUIRE(!model.load("o Body\nusemtl Glass\nf 1//1 2//2 3//3",false,error));
+    REQUIRE(model.load("o Body\nusemtl C_FF7654\nv 100 0 0\nv 0 100 0\nv 0 0 0\nvn 0 0 1\nf 1//1 2//1 3//1\n",false,error));
+    REQUIRE(model.high.x == 1 && model.high.y == 1);
+    auto load = [&](Model& dest, const char* name, bool car) {
+        const std::string path = "../Content/Models/" + std::string(name) + ".obj";
+        std::ifstream file(path);
+        REQUIRE(file.good());
+        const std::string data{std::istreambuf_iterator<char>{file},{}};
+        if (!dest.load(data,car,error))
+        {
+            std::fprintf(stderr,"%s: %s\n",path.c_str(),error.c_str());
+            std::exit(1);
+        }
+        std::size_t triangles = 0;
+        for (const auto& part : dest.parts) for (const auto& mesh : part.surfaces)
+            triangles += mesh.second.vertices.size()/3;
+        std::printf("%s: %zu authored triangles\n",name,triangles);
+        if (car)
+        {
+            REQUIRE(dest.high.x - dest.low.x > 3.6 && dest.high.x - dest.low.x < 5.3);
+            for (int i = 1; i < 5; ++i)
+            {
+                const auto pivot = dest.parts[i].pivot;
+                REQUIRE((i < 3 ? pivot.x : -pivot.x) > 0.5 && (i%2 ? -pivot.y : pivot.y) > 0.6);
+                REQUIRE(pivot.z > 0.22 && pivot.z < 0.65);
+            }
+        }
+    };
+    Model stand;
+    load(stand,Props[3],false);
+    for (int i = 0; i < CourseCount; ++i)
+    {
+        Track track(i);
+        load(model,ModelNames[i],true);
+        load(model,Props[i],false);
+        const auto props = placeProps(track,model,stand);
+        REQUIRE(props.size() >= 4);
+        for (const Landmark& p : props)
+            for (Point line : track.line)
+                REQUIRE(std::hypot(p.frame.center.x-line.x,p.frame.center.y-line.y) > 12 + p.footprint);
+        const Landscape landscape = buildTrack(track,i,props);
+        std::size_t triangles = 0;
+        auto inspect = [&](const Mesh& mesh) {
+            REQUIRE(mesh.vertices.size()%3 == 0);
+            for (auto& v : mesh.vertices) REQUIRE(std::isfinite(v.pos.length()));
+            triangles += mesh.vertices.size()/3;
+        };
+        for (auto& mesh : landscape.sections) inspect(mesh);
+        inspect(landscape.asphalt);
+        inspect(landscape.water);
+        inspect(landscape.signs);
+        inspect(landscape.horizon);
+        std::printf("%s: %zu scenery triangles, %zu prop placements\n",CourseNames[i],triangles,props.size());
+    }
+    Synth synth;
+    Sound sound;
+    sound.menu = true;
+    std::array<std::int16_t,4096> samples{};
+    synth.render(samples,sound);
+    REQUIRE(*std::max_element(samples.begin(),samples.end()) > 500);
+    sound.menu = false;
+    sound.driving = true;
+    sound.speed = 56;
+    sound.boost = true;
+    synth.render(samples,sound);
+    REQUIRE(*std::max_element(samples.begin(),samples.end()) > 2000);
+    sound.effects = 0;
+    synth.render(samples,sound);
+    REQUIRE(std::all_of(samples.begin(),samples.end(),[](int s){ return s == 0; }));
+}
+
+int main()
+{
+    raceTests();
+    handlingAndGhost();
+    lanTests();
+    artwork();
+    std::puts("Driftglass portable runtime checks passed (no Unreal editor or executable involved)");
+}

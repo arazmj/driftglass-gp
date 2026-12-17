@@ -1,40 +1,58 @@
-DRIFTGLASS GP  /  1.0.0
+DRIFTGLASS GP  /  UNREAL DEVELOPMENT BRANCH
 
-Extract the entire zip. On macOS, open Driftglass GP.app. On Windows, keep
-Driftglass GP.pck beside Driftglass GP.exe and start the executable. No
-Godot installation or account is needed. The universal Mac app is ad-hoc
-signed, not notarized. The Windows executable is unsigned. The OS may
-display a warning or block launch. Only use packages from a trusted source.
+Use arrows to navigate or change an option, Enter to select and Esc to go
+back. Click a row to select it, or use the controller D-pad and A/B.
+Garage sets your callsign, car and paint. Change the second car on the
+split-screen setup page. Settings includes Auto throttle, Motion FX,
+camera, display and sound. Use F11 for fullscreen.
 
-Menus: arrows to move and change options, Enter to select, Esc to go back.
-Mouse and gamepad work too. Change your callsign and car in Garage. Set up
-the second car in Split screen. F11 toggles fullscreen.
+                      Driver 1        Driver 2        Gamepad
+Steer                 A / D           Left / Right    Left stick
+Accelerate / brake    W / S           Up / Down       RT / LT
+Drift                 Space           Comma           A
+Boost                 Shift           Period          X
+Camera                C               M               Y
+Recover               R               Slash           B
+Menu                  Esc or P        Esc or P        Start
 
-                       Driver 1       Driver 2       Gamepad
-Steer                  A / D          Left / Right   Left stick
-Accelerate / brake     W / S          Up / Down      RT / LT
-Drift                  Space          Comma          A
-Boost                  Shift          Period         X
-Camera                 C              M              Y
-Recover                R              Slash          B
-Menu                   Esc or P       Esc or P       Start
+Arrows also work in single-driver modes. Gamepad labels follow Xbox
+conventions. If simultaneous key presses are dropped, use a controller
+or turn on Auto throttle. Keyboard navigation is shared.
 
-Arrows also work for one driver. Pads follow connection order. If the
-keyboard drops simultaneous key presses, use a pad or enable Auto throttle.
-Hold drift while steering at speed, then release after half a second for a
-burst. Follow another car closely to charge up. Cyan arrow pads give an
-instant kick and extra boost. Recover centers the car but costs speed.
+Enter, Space or A skips the opening. LAN guests can dismiss their own
+intro without changing the host's countdown. Reduced Motion FX skips
+the local intro and disables dynamic FOV, camera roll and rain streaks.
 
-LAN: 2 to 8 computers running the same version on a trusted network.
-The host picks LAN multiplayer > Host a race, then chooses a track and laps.
-Everyone else picks Join by IP, types the host's LAN IP and presses Enter.
-Allow local network access and UDP port 28472 on the private network. If the
-first connection times out while granting permission, choose Join by IP
-again. The host selects Start race when the roster is ready.
+Hold drift while steering at speed for at least half a second, then
+release for a burst. Draft behind a rival to recharge. Drive over cyan
+pads to gain boost. The car moves forward only. Recover centers the
+car without advancing you. Clear all six sectors to finish each lap.
+In multiplayer the first human finish starts a 30-second grace period.
 
-The host controls the race. Online menus do not pause it. Disconnecting
-retires a driver. Host loss ends the session. The host can return everyone
-to the lobby for another race. There is no matchmaking or public relay.
+WATCH REPLAY
+Enter / Space / A: pause or resume. Left/right: seek five seconds.
+Up/down: change driver. C / Y: toggle normal or half speed.
+Esc / B: return to results. The replay does not change race results.
+Up to three minutes are retained until you leave the results or restart.
+Time trial records a separate fastest-lap ghost in the game's Saved folder.
 
-Source, support and official builds: https://github.com/arazmj/driftglass-gp
-Engine and bundled library notices: GODOT-LICENSE.txt, GODOT-COPYRIGHT.txt
+LAN RACES
+Use the same Unreal build on 2-8 computers on a trusted local network.
+This protocol is not compatible with the original 1.0.0 release.
+
+1. Host: LAN multiplayer > Host a race. Share your active LAN IPv4
+   address with friends. The displayed address may be from another
+   interface if you have a VPN or several network adapters.
+2. Guests: Join by IP. Enter the host's IPv4 address without a port,
+   for example 192.168.1.42, then press Enter. Edit Host IP to change it.
+3. Allow local network access if prompted. Make sure the host is
+   reachable on UDP 28472. Retry Join by IP if the prompt delayed joining.
+4. Host: check the roster, set the circuit, weather and laps, then select
+   Start race. The host runs the simulation and can return the group to
+   the lobby after the finish. This ends any local replay of that race.
+
+LAN menus do not pause the field. If a driver disconnects, their car
+retires. Host loss ends the session. Join between races. This is direct,
+unauthenticated LAN play, not a public or encrypted matchmaking service.
+
+Project: https://github.com/arazmj/driftglass-gp/tree/unreal-engine

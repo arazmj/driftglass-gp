@@ -1,0 +1,32 @@
+name: Unreal port - portable C++ tests only
+
+on:
+  push:
+    branches: [unreal-engine]
+  pull_request:
+    branches: [unreal-engine]
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: C++ simulation and assets (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            python: python3
+          - runner: windows-2022
+            python: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile shared sources and run race, replay, mesh and UDP loopback checks
+        run: ${{ matrix.python }} tests/run.py
+      - name: Check packaging guards and platform arguments without loading UE
+        run: ${{ matrix.python }} tests/packaging.py

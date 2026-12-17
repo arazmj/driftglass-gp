@@ -1,6 +1,15 @@
 .tools/
 .build/
-.godot/
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Content/Generated/
+.vs/
+.idea/
+*.sln
+*.xcworkspace/
+*.xcodeproj/
 .DS_Store
 __pycache__/
 *.tmp

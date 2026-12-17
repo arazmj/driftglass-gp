@@ -1,98 +1,69 @@
-# Driftglass GP
+# Driftglass GP · Unreal Engine 5.8
 
-An original 3D arcade racer for **macOS and Windows**. Chase a lap record, share a keyboard with a friend or run a private race for up to eight drivers.
+**Development branch, not a binary release.** This is the C++ Unreal port for macOS and Windows. It has no dependency on the previous engine. The existing [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are still the original game, **not** Unreal builds.
 
-[Download the game](https://github.com/arazmj/driftglass-gp/releases) · [Native builds](https://github.com/arazmj/driftglass-gp/actions/workflows/native.yml) · [Quick-start guide](PLAYING.txt)
+![Pulse, Vela and Kestrel in the studio](docs/Driftglass-Lineup.jpg)
 
-![The pack racing across the suspension bridge on Glasswater Key](docs/glasswater-key.png)
+*Offline Blender render of the authored car models in this branch. Not an Unreal screenshot.*
 
-## Play
+The [hosted checks](https://github.com/arazmj/driftglass-gp/actions/workflows/portable.yml?query=branch%3Aunreal-engine) compile the portable C++ used by the game. They do **not** compile Unreal modules, run Unreal Editor, cook shaders, validate the on-screen result or produce game binaries. Those steps still need a supported Unreal workstation. No game package or gameplay footage from this engine is claimed here.
 
-Extract the whole ZIP. You do **not** need Godot, a browser or a login to play.
+## What's in this port
 
-| Download | How to run |
+| Mode | Format |
 | --- | --- |
-| macOS universal | Open `Driftglass GP.app`. The app contains Apple silicon and Intel binaries. It is ad-hoc signed, not notarized. |
-| Windows x64 | Run `Driftglass GP.exe`. Keep `Driftglass GP.pck` alongside it. The executable is unsigned. |
+| Circuit race | Seven CPU drivers, Cruise / Sport / Pro pace, 1 / 3 / 5 laps |
+| Time trial | Personal-best lap and persistent replay ghost per circuit |
+| Split screen | Two native local players, independent chase cameras and HUDs, six CPU drivers |
+| LAN | Two to eight drivers, one per computer, host-authoritative direct IPv4 over UDP 28472 |
 
-Use a current graphics driver with OpenGL 3.3 support. Gatekeeper or SmartScreen may warn about or block an unrecognized build. Use the official downloads, check the release checksums and follow your device's security policies.
+Glasswater Key crosses a suspension bridge above the marina. Saffron Ridge climbs through mesas and solar stations. Ion Harbor winds between towers and neon tunnels. All three carry over the original centerlines, six timed sectors, charge pads and music: **Saltlight**, **Mirage Run** and **Tidal Circuit**.
 
-Use **arrows** to navigate and change options, **Enter** to select, and **Esc** to go back. You can also click, or use a pad's D-pad and A/B buttons.
+The Vela, Kestrel and Pulse are [authored meshes](Content/Models), not box cars assembled at runtime. The loader preserves their normals, material groups and four wheel pivots. The renderer uses Unreal procedural mesh sections, clear-coat paint, smoked glazing, metal, emissive light clusters, moving headlamps, shadowed sunlight, sky capture, screen-space reflections and fog. Choose **Clear**, **Rain** or **Mist**; rain changes road roughness and puddle coverage, darkens the sky and adds spray to the view. Weather is visual and doesn't change lap physics.
 
-| Mode | Race format |
+Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. [Controls and LAN play](PLAYING.txt)
+
+## Build on a supported machine
+
+Use a **preinstalled** standard Unreal Engine 5.8 distribution with the native target platform and the bundled **Procedural Mesh Component**, **Python Editor Script Plugin** and **Editor Scripting Utilities** plugins. Also put Python 3.10+ and `ffmpeg` on `PATH`. FFmpeg only decodes the three original recordings for import. Neither FFmpeg nor Python is a player dependency. Nothing in this repository downloads Unreal, accepts terms or signs in to an Epic account.
+
+| Machine | Toolchain |
 | --- | --- |
-| Circuit race | Seven CPU rivals. Choose Cruise, Sport or Pro pace and 1, 3 or 5 laps. |
-| Time trial | Set a personal best on each track. A translucent ghost replays your fastest lap, including after restarting the game. |
-| Split screen | Two drivers share one computer, with separate cameras and HUDs, against six CPU rivals. Set the second car on the race setup screen. |
-| LAN multiplayer | Two to eight computers, one driver per machine. The host selects the circuit and lap count. |
+| Mac | Full Xcode 26.0–26.3 with the macOS SDK and Metal compiler tools. Epic recommends 26.1.1 and excludes 26.4. Apple's supported hosts for 26.1.1 are macOS 15.6 through 26.x, **not macOS 27**. The package targets arm64 and x86_64. |
+| Windows x64 | Visual Studio 2022 17.14+ or VS 2026 with Game Development with C++, x64 MSVC tools, Windows SDK 10.0.22621.0+ and the UE prerequisites. See Epic's requirements for the applicable .NET version. |
 
-![Two-player split-screen racing on Saffron Ridge](docs/saffron-split.png)
+Use a host with a graphical desktop, a compatible GPU and enough free space for an editor build, the derived data cache, cooked output and staging. These are **native**, not cross-compilation, paths. Run from the project root; change the engine location below to your installation.
 
-## Driving
+**macOS (Bash)**
 
-| Action | Driver 1 | Driver 2 | Gamepad |
-| --- | --- | --- | --- |
-| Steer | A / D | Left / Right | Left stick |
-| Accelerate / brake | W / S | Up / Down | RT / LT |
-| Drift | Space | Comma | A |
-| Boost | Shift | Period | X |
-| Cycle chase, high and bonnet views | C | M | Y |
-| Recover to track center | R | Slash | B |
-| Pause or race menu | Esc or P | Esc or P | Start |
-
-Arrows also work for a single driver. Pads use connection order and Xbox-style button labels. Some keyboards drop simultaneous key presses; try a pad or enable **Auto throttle**. **F11** toggles fullscreen. Settings also include reduced motion, camera, music and effects levels.
-
-Hold drift while steering at speed, then release after half a second for a burst. Follow a rival closely to recharge, or drive over cyan arrows for an immediate kick and extra boost. Spend it on straights. This is a forward-only arcade circuit: the shoulders slow you down and recovering costs speed. Each lap requires all six sectors in order.
-
-In **Garage**, choose the balanced Vela, the faster Kestrel or the agile Pulse, pick one of eight paints, and edit your callsign.
-
-| Garage and menus | Time trial at Ion Harbor |
-| --- | --- |
-| ![The Vela in Volt paint on the main menu](docs/main-menu.png) | ![Chasing a charge pad on the night circuit](docs/ion-harbor.png) |
-
-## Host or join a LAN race
-
-1. Use the same game version on a **trusted network**. On one machine, choose **LAN multiplayer → Host a race**. Share the displayed LAN IP for the active network with your friends.
-2. On each other machine, select **Join by IP**, type the address without a port and press Enter. If an address is already saved for this session, select **Host IP** to edit it. Allow local network access if prompted. If the first attempt times out, retry **Join by IP**.
-3. The host checks the roster, picks a course and laps, then chooses **Start race**. Duplicate names and paint colors are adjusted in the lobby. At the results screen the host can send everyone **Back to lobby** for a rematch.
-
-The host must be reachable on **UDP 28472**. Check the host's private-network firewall permission and make sure the Wi-Fi network allows clients to communicate. The game uses direct ENet connections, not public matchmaking, NAT traversal or an authenticated relay. Do not expose the session to untrusted networks.
-
-The host runs the simulation, validates checkpoints and determines results. Opening the menu does **not** pause a LAN race. A departing driver retires; host loss ends the session. Join between races, not during a race. In split-screen and LAN play, the first human to finish starts a 30-second finish window for the others.
-
-<details>
-<summary>View a race from the joining computer</summary>
-
-![A connected guest chasing the host on Saffron Ridge](docs/lan.png)
-
-</details>
-
-## Run or build from source
-
-Open `game/project.godot` in the standard **[Godot 4.5.1](https://github.com/godotengine/godot/releases/tag/4.5.1-stable)** editor and press F5. The project uses the Compatibility renderer and GDScript. No plug-ins or .NET SDK are required.
-
-For a standalone native ZIP, run the following from the repository root on the target OS. Use Python 3.9 or newer and `curl`; macOS also needs Apple's command line tools.
-
-| Host | Command | Output |
-| --- | --- | --- |
-| macOS | `python3 tools/build.py` | `.build/Driftglass-GP-1.0.0-macOS-universal.zip` |
-| Windows | `python tools/build.py` | `.build/Driftglass-GP-1.0.0-Windows-x64.zip` |
-
-The script downloads the official editor and export templates, verifies their SHA-256 digests, and extracts the native templates under `.tools/`. Allow several GB for first-time setup. It imports resources, exercises race logic and input, exports a release build, drives a full headless lap in the **exported executable**, then packages the game, instructions and licenses. Alternatively, install matching templates in Godot and use the `macOS` or `Windows Desktop` export preset.
-
-The [GitHub Actions workflow](.github/workflows/native.yml) runs these builds on separate hosted macOS and Windows machines from the same revision. Each artifact contains the named ZIP. The Mac runner also exercises two independent ENet processes on loopback. For local network checks after building, substitute your editor executable for `GODOT` below:
-
-```text
-python3 tests/lan_pair.py GODOT
-python3 tests/lan_pair.py GODOT --full
+```bash
+export UE_ROOT="/Users/Shared/Epic Games/UE_5.8"
+python3 tools/build.py --check
+python3 tools/build.py --prepare-only
 ```
 
-Use `python` on Windows. The first check runs a full race, compares results, rematches, disconnects and reconnects. The second starts a host and seven clients and checks distinct seats and input from every driver. Both require the game port to be free. These are local checks, not a substitute for testing separate machines on your network.
+**Windows (PowerShell)**
 
-Settings and lap ghosts are local to the `Driftglass GP` folder in Application Support on macOS or `%APPDATA%` on Windows.
+```powershell
+$env:UE_ROOT = 'C:\Program Files\Epic Games\UE_5.8'
+python tools/build.py --check
+python tools/build.py --prepare-only
+```
 
-## Credits and license
+`--check` verifies local prerequisites only. `--prepare-only` builds `DriftglassGPEditor`, generates seamless asphalt and water maps, converts the music to PCM, and launches Unreal Editor on the built-in Entry map. The [editor script](tools/prepare_editor.py) creates and saves `/Game/Generated/StartLine` with two PlayerStarts, seven material graphs, three textures and three looping SoundWaves. These engine-serialized files are generated locally rather than fabricated or checked in. **Run preparation before opening `DriftglassGP.uproject` for the first time.** Start a single standalone game; use the game's Split screen or LAN menu, not multiple PIE clients.
 
-The cars, scenery, interface and effects are generated in the game. Its original circuit music is **Saltlight** (Glasswater Key), **Mirage Run** (Saffron Ridge) and **Tidal Circuit** (Ion Harbor). Screenshots above are captured from gameplay.
+To prepare **and package**, run `python3 tools/build.py` on Mac or `python tools/build.py` on Windows. The [build tool](tools/build.py) invokes `RunUAT` with `BuildCookRun`, `-build -cook -stage -pak -archive` and the configured map. Mac uses `-specifiedarchitecture=arm64+x86_64`. It checks architecture, PAK presence and the Mac LAN purpose string, applies a local ad-hoc Mac signature, and runs `-DGPTestRace` in the actual packaged Development executable. It requires the finish marker in the game's log before writing `.build/DriftglassGP-UE58-Mac-Development.zip` or `.build/DriftglassGP-UE58-Win64-Development.zip`. These are local development packages, not notarized or store-ready releases. There is no automated release or self-hosted runner.
 
-Driftglass GP is released under the [MIT license](LICENSE). The game uses [Godot Engine](https://godotengine.org/license/); native packages include Godot's license and third-party notices.
+References: [Epic Mac requirements](https://dev.epicgames.com/documentation/en-us/unreal-engine/macos-development-requirements-for-unreal-engine?application_version=5.8) · [Apple Xcode compatibility](https://developer.apple.com/xcode/system-requirements/) · [Epic Windows toolchain](https://dev.epicgames.com/documentation/en-us/unreal-engine/setting-up-visual-studio-development-environment-for-cplusplus-projects-in-unreal-engine?application_version=5.8) · [Universal binaries](https://dev.epicgames.com/documentation/en-us/unreal-engine/supporting-universal-binaries-for-macos-in-unreal-engine?application_version=5.8)
+
+## Test without the engine
+
+With Python and a C++20 `clang++` toolchain, run `python3 tests/run.py` and `python3 tests/packaging.py` (use `python` on Windows). `python3 tests/run.py --sanitize` also enables AddressSanitizer and UndefinedBehaviorSanitizer on supported hosts.
+
+The tests compile [the same simulation sources as the Unreal target](Source/DriftglassGP/Private/Sim), not a substitute implementation. They drive three laps per track, test racing lines, difficulty, steering, drift, boost, sector timing, recovery, split finish rules, replay interpolation, ghost validation, audio synthesis and the actual OBJ geometry. The UDP suite connects independent loopback sockets, drops selected packets, compares finish order and times, rematches, verifies disconnect handling and exercises eight active seats plus a refused ninth. It uses native OS sockets in the test process; the game's Unreal Sockets adapter and separate-machine play still require live verification.
+
+Before a release, build on both targets, inspect the cooked materials, lighting, sound and controller mappings, run a split race and replay, persist and reload a ghost, then run Mac-to-Windows and Windows-to-Mac LAN races. Do not infer those results from portable CI.
+
+## Source and rights
+
+The original project code and art are covered by [LICENSE](LICENSE). Unreal Engine and its tools are not included or licensed by this repository. Use your own authorized installation and review Epic's distribution requirements before distributing an Unreal package.
