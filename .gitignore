@@ -5,6 +5,10 @@ DerivedDataCache/
 Intermediate/
 Saved/
 Content/Generated/
+Build/Mac/*.PackageVersionCounter
+Build/Mac/FileOpenOrder/*.log
+Build/Mac/Resources/Info.Template.plist
+Build/Mac/Resources/Sandbox.*.entitlements
 .vs/
 .idea/
 *.sln

@@ -338,7 +338,7 @@ void FDriftSession::Render(float Dt)
             Mix.boost |= State.boosting;
             Mix.sliding |= State.drift > 0;
         }
-        const int32 Count = FMath::Clamp(FMath::CeilToInt(-Race->clock),0,4);
+        const int32 Count = FMath::Clamp(FMath::CeilToInt32(-Race->clock),0,4);
         if (Live && Count < 4 && Cue != Count) Scene.Synth.beep(Count ? 440.0 : 880.0,8);
         Cue = Count;
     }

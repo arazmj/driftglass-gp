@@ -6,7 +6,7 @@ An original arcade racer targeting **Linux x86_64, macOS Apple Silicon and Windo
 
 *Offline Blender render of the authored car models in this branch. Not an Unreal screenshot.*
 
-**Build status:** [Hosted checks](https://github.com/arazmj/driftglass-gp/actions/workflows/portable.yml) run the shared C++ and packaging tests on three operating systems, not Unreal. Only successful [native game jobs](https://github.com/arazmj/driftglass-gp/actions/workflows/native.yml) produce playable archives. Those jobs need separate, provisioned Unreal machines. A green portable check is not a game build.
+**Build status:** The macOS arm64 Development package was built locally with UE 5.9.0 and Xcode 27.3. The extracted game completed a timed lap on Metal. Native Linux and Windows packages remain unverified. [Hosted checks](https://github.com/arazmj/driftglass-gp/actions/workflows/portable.yml) exercise shared C++ and packaging tests on three operating systems, not Unreal. The separate [native game jobs](https://github.com/arazmj/driftglass-gp/actions/workflows/native.yml) require provisioned Unreal machines.
 
 ## What's in this port
 
@@ -73,7 +73,7 @@ python tools/build.py
 
 The [build tool](tools/build.py) invokes `RunUAT BuildCookRun` with the project, target, architecture, StartLine map and `-build -cook -stage -pak -iostore -package -archive -nodebuginfo`. It verifies the launcher, native executable (ELF x86_64, arm64 Mach-O or PE32+ x64), executable permissions and cooked PAK/IoStore data. It rejects source, editor programs and non-portable links. Mac builds include a LAN purpose string and are ad-hoc signed, not notarized. Windows builds are unsigned.
 
-The script **extracts the archive and starts that copy** with `-DGPTestRace`. Only a clean exit and a fresh lap finish marker in `Saved/Driftglass/packaged-lap.log` allow the archive and its `.sha256` sidecar into `.build/`. The diagnostic drives one lap using the game simulation with sound disabled; it does not replace a visual or multiplayer playtest.
+The script **extracts the archive and starts that copy** with `-DGPTestRace`. It verifies the packaged instructions, license and third-party notices. On Mac it strips local debug symbols before signing and rejects embedded checkout or home paths in the extracted files. Only a clean exit and a fresh lap finish marker in `Saved/Driftglass/packaged-lap.log` allow the archive and its `.sha256` sidecar into `.build/`. The diagnostic drives one lap using the game simulation with sound disabled; it does not replace a visual or multiplayer playtest.
 
 | Archive in `.build/` | After verifying the checksum and extracting the entire archive |
 | --- | --- |

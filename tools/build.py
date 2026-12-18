@@ -4,6 +4,7 @@ import argparse
 import ctypes.util
 import hashlib
 import json
+import mmap
 import os
 import platform
 import plistlib
@@ -127,12 +128,14 @@ def commands(tools, target, dest):
                     f"-architecture={arch}"]
     # Explicitly bootstrap on Entry, since StartLine does not exist in a clean checkout.
     content = [editor, PROJECT, "/Engine/Maps/Entry", "-unattended", "-nosplash", "-NoSound", "-NoP4",
+               "-NoCrashReports", "-NoAnalytics",
                "-ini:Engine:[/Script/EngineSettings.GameMapsSettings]:EditorStartupMap=/Engine/Maps/Entry",
                f"-ExecutePythonScript={ROOT / 'tools/prepare_editor.py'}"]
     cook = [uat, "BuildCookRun", project, "-target=DriftglassGP", "-clientconfig=Development",
             f"-platform={target}", f"-specifiedarchitecture={arch}", f"-map={STAGE}",
             "-build", "-cook", "-stage", "-pak", "-iostore", "-package", "-archive", "-nodebuginfo",
-            f"-archivedirectory={dest}", "-unattended", "-nop4", "-utf8output"]
+            f"-archivedirectory={dest}", "-unattended", "-nop4", "-utf8output",
+            "-AdditionalCookerOptions=-NoCrashReports -NoAnalytics"]
     if target == "Win64":
         cook.append("-prereqs")
     return build_editor, content, cook
@@ -212,6 +215,8 @@ def validate_mac(folder, sign):
     binary = bundle / "Contents/MacOS/DriftglassGP"
     check_binary(binary, "Mac")
     if sign:
+        # UAT's -nodebuginfo omits separate symbols, not Mach-O's local object paths.
+        subprocess.run(["xcrun", "strip", "-S", binary], check=True)
         if not data.get("NSLocalNetworkUsageDescription"):
             data["NSLocalNetworkUsageDescription"] = "Driftglass GP connects to friends on your LAN for private races."
             with plist.open("wb") as output:
@@ -221,6 +226,17 @@ def validate_mac(folder, sign):
         raise RuntimeError("Missing Mac local network usage description")
     subprocess.run(["codesign", "--verify", "--strict", "--deep", bundle], check=True)
     return binary
+
+
+def check_mac_paths(folder):
+    needles = [path.encode(encoding) for path in (str(Path.home()), str(ROOT), ".copilot/session-state/")
+               for encoding in ("utf-8", "utf-16le")]
+    for path in folder.rglob("*"):
+        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
+            continue
+        with path.open("rb") as file, mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as content:
+            if any(content.find(needle) >= 0 for needle in needles):
+                raise RuntimeError(f"Local build path in packaged file: {path.relative_to(folder)}")
 
 
 def validate_game(folder, target, *, sign=False):
@@ -249,6 +265,7 @@ def validate_game(folder, target, *, sign=False):
 def smoke(binary, log):
     log.unlink(missing_ok=True)
     subprocess.run([binary, "-DGPTestRace", "-unattended", "-NoSound", "-nosplash", "-windowed",
+                    "-NoCrashReports", "-NoAnalytics",
                     "-ResX=1280", "-ResY=720", f"-abslog={log}"], cwd=binary.parent,
                    check=True, timeout=300)
     if not log.is_file() or not re.search(r"DGP PACKAGED LAP PASSED: [1-9]\d*\.\d{3}\b",
@@ -269,7 +286,7 @@ def archive_game(target, folder, archive, extracted):
                         "-czf", archive, "-C", folder, "."], check=True)
         subprocess.run(["tar", "-xzf", archive, "-C", extracted], check=True)
     elif target == "Mac":
-        subprocess.run(["ditto", "-c", "-k", folder, archive], check=True)
+        subprocess.run(["ditto", "-c", "-k", "--norsrc", folder, archive], check=True)
         subprocess.run(["ditto", "-x", "-k", archive, extracted], check=True)
     else:
         shutil.make_archive(str(archive.with_suffix("")), "zip", folder)
@@ -297,7 +314,15 @@ def package(target, dest):
     archive = dest.parent / name
     extracted = dest.parent / "Extracted"
     archive_game(target, folder, archive, extracted)
-    smoke(validate_game(extracted, target), OUTPUT / "packaged-lap.log")
+    launcher = validate_game(extracted, target)
+    for file in ("PLAYING.txt", "LICENSE"):
+        if (extracted / file).read_bytes() != (ROOT / file).read_bytes():
+            raise RuntimeError(f"Packaged {file} does not match the project")
+    if not any(p.is_file() and p.stat().st_size for p in extracted.rglob("NOTICES.txt")):
+        raise RuntimeError("Missing Unreal third-party NOTICES.txt in archive")
+    if target == "Mac":
+        check_mac_paths(extracted)
+    smoke(launcher, OUTPUT / "packaged-lap.log")
     digest = checksum(archive)
     sidecar = archive.with_name(name + ".sha256")
     sidecar.write_text(f"{digest}  {name}\n", encoding="ascii", newline="\n")

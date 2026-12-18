@@ -65,3 +65,17 @@ retires. Host loss ends the session. Join between races. This is direct,
 unauthenticated LAN play, not a public or encrypted matchmaking service.
 
 Project: https://github.com/arazmj/driftglass-gp
+
+END-USER LICENSE FOR THE EMBEDDED UNREAL ENGINE RUNTIME
+
+The MIT license in LICENSE covers Driftglass GP's original code and art,
+not the embedded Unreal Engine runtime. You may use that runtime only as
+needed to run Driftglass GP. To the extent permitted by law, all
+representations, warranties, conditions and liabilities related to the
+embedded Unreal Engine runtime are expressly disclaimed.
+
+Driftglass GP uses Unreal(R) Engine. Unreal(R) is a trademark or registered trademark of Epic Games, Inc. in the United States of America and elsewhere.
+Unreal(R) Engine, Copyright 1998 - 2026, Epic Games, Inc. All rights reserved.
+
+Epic's terms: https://www.unrealengine.com/eula/unreal
+See the packaged NOTICES.txt for third-party notices.

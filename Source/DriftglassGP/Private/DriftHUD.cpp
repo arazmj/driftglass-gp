@@ -26,7 +26,7 @@ FLinearColor Color(dg::RGB C, float Alpha = 1)
 FString Timecode(double T)
 {
     if (T < 0) return TEXT("--:--.---");
-    const int32 Ms = FMath::RoundToInt(T*1000);
+    const int32 Ms = FMath::RoundToInt32(T*1000);
     return FString::Printf(TEXT("%d:%02d.%03d"),Ms/60000,(Ms/1000)%60,Ms%1000);
 }
 
@@ -416,7 +416,7 @@ struct FOverlay
         Map(Race.track,X,40+Size*0.5f,Size,&Race);
         Label(FString::Printf(TEXT("SECTOR  %d / 6"),(Car.nextGate-1)%6+1),X,Size+57,14,Muted,130,true);
         Rect(W-288,655,259,123,Dark,0.91f);
-        Label(FString::Printf(TEXT("%03d"),FMath::RoundToInt(Car.speed*3.6)),W-264,697,64,Ice,152);
+        Label(FString::Printf(TEXT("%03d"),FMath::RoundToInt32(Car.speed*3.6)),W-264,697,64,Ice,152);
         Label(TEXT("KM/H"),W-112,708,19,Muted);
         Label(TEXT("BOOST"),W-262,750,16,Car.boosting ? Teal : Accent);
         for (int32 I=0; I<10; ++I) Rect(W-187+I*14,743,11,15,Car.boost*10 > I ? (Car.boosting ? Teal : Accent) : 0x38415b);
@@ -426,7 +426,7 @@ struct FOverlay
         {
             const bool Go = Race.clock >= 0;
             Rect(W*0.5f-79,164,158,106,Go ? Accent : Dark,0.94f);
-            Label(Go ? FString(TEXT("GO")) : FString::FromInt(FMath::Min(3,FMath::CeilToInt(-Race.clock))),
+            Label(Go ? FString(TEXT("GO")) : FString::FromInt(FMath::Min(3,FMath::CeilToInt32(-Race.clock))),
                   W*0.5f,216,83,Go ? Dark : Ice,126,true);
             if (!Go) Tag(W*0.5f-221,302,442,Driver ? TEXT("ARROWS   /   , DRIFT   /   . BOOST") :
                          TEXT("WASD   /   SPACE DRIFT   /   SHIFT BOOST"),Ice);

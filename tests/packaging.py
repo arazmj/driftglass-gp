@@ -256,6 +256,17 @@ class Packaging(unittest.TestCase):
             self.assertIn("-DGPTestRace", run.call_args.args[0])
             self.assertFalse(log.exists())
 
+    def test_private_debug_paths_block_distribution(self):
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            probe = folder / "symbol-probe"
+            probe.write_bytes(b"\x00DriftglassGP/Source/DriftGame.cpp\x00")
+            build.check_mac_paths(folder)
+            for encoding in ("utf-8", "utf-16le"):
+                probe.write_bytes(b"\x00" + str(root / "Intermediate").encode(encoding) + b"\x00")
+                with self.assertRaisesRegex(RuntimeError, "Local build path"):
+                    build.check_mac_paths(folder)
+
     def test_dispatch_requires_current_reservations_for_all_selected_platforms(self):
         sha = "c" * 40
         reservations = {"UE59_LINUX_SHA": sha, "UE59_MACOS_SHA": sha}
