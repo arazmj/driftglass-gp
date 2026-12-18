@@ -222,6 +222,21 @@ class Packaging(unittest.TestCase):
                 build.validate_game(folder, "Mac", sign=True)
             sign.assert_not_called()
 
+    def test_mac_enables_retina_even_when_lan_description_is_present(self):
+        with (tempfile.TemporaryDirectory() as work, patch.object(build, "check_binary"),
+              patch.object(build.subprocess, "run")):
+            folder = Path(work)
+            plist = folder / "DriftglassGP.app/Contents/Info.plist"
+            plist.parent.mkdir(parents=True)
+            settings = {"CFBundleExecutable": "DriftglassGP", "NSHighResolutionCapable": False,
+                        "NSLocalNetworkUsageDescription": "Join a race."}
+            plist.write_bytes(plistlib.dumps(settings))
+            with self.assertRaisesRegex(RuntimeError, "high-resolution"):
+                build.validate_mac(folder, sign=False)
+            build.validate_mac(folder, sign=True)
+            self.assertEqual(plistlib.loads(plist.read_bytes()), settings | {"NSHighResolutionCapable": True})
+            build.validate_mac(folder, sign=False)
+
     def test_native_archive_roundtrip_and_digest(self):
         target = build.HOSTS[sys.platform]
         with tempfile.TemporaryDirectory() as work, patch.object(native_matrix, "OUT", Path(work)):

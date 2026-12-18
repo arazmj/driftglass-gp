@@ -1,9 +1,14 @@
 #include "DriftGame.h"
 
 #include "DriftSession.h"
+#include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/World.h"
+#include "EngineFontServices.h"
+#include "Fonts/FontMeasure.h"
+#include "Fonts/SlateFontInfo.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include <algorithm>
@@ -53,6 +58,8 @@ const TCHAR* Caption(Button Item)
 struct FOverlay
 {
     AHUD& Hud;
+    UCanvas& Output;
+    const FSlateFontMeasure& Metrics;
     FDriftSession& Game;
     float W, SX, SY;
     int32 Driver;
@@ -65,14 +72,26 @@ struct FOverlay
     {
         Hud.DrawLine(X1*SX,Y1*SY,X2*SX,Y2*SY,Color(Tint,Alpha),Thick*FMath::Min(SX,SY));
     }
-    void Label(const FString& Text, float X, float Y, float Height, dg::RGB Tint = Ice, float Width = 0, bool Center = false)
+    void Label(FStringView Text, float X, float Y, float Height, dg::RGB Tint = Ice, float Width = 0, bool Center = false)
     {
-        UFont* Font = UEngine::GetLargeFont();
-        float SizeX = 0, SizeY = 0;
-        Hud.GetTextSize(Text, SizeX, SizeY, Font, 1);
-        float Scale = Height*FMath::Min(SX,SY)/FMath::Max(1.0f,SizeY);
-        if (Width > 0 && SizeX*Scale > Width*SX) Scale = Width*SX/SizeX;
-        Hud.DrawText(Text,Color(Tint),X*SX-(Center ? SizeX*Scale*0.5f : 0),Y*SY-SizeY*Scale*0.5f,Font,Scale,false);
+        // Request glyphs at the final viewport size. Canvas scaling would magnify
+        // Unreal's small legacy glyph atlas, especially on the speedometer.
+        static const FName Display(TEXT("Black"));
+        static const FName Body(TEXT("Medium"));
+        FSlateFontInfo Font(UEngine::GetLargeFont(),48.0f,Height >= 32 ? Display : Body);
+        const float LineHeight = FMath::Max(1.0f,static_cast<float>(Metrics.GetMaxCharacterHeight(Font)));
+        Font.Size = FMath::Max(1.0f,FMath::RoundToFloat(Font.Size*Height*FMath::Min(SX,SY)/LineHeight));
+        if (Width > 0)
+        {
+            const float Pixels = Metrics.Measure(Text,Font).X;
+            if (Pixels > Width*SX)
+                Font.Size = FMath::Max(1.0f,FMath::FloorToFloat(Font.Size*Width*SX/Pixels));
+        }
+        const FVector2D Position(FMath::RoundToFloat(X*SX),FMath::RoundToFloat(Y*SY));
+        FCanvasTextStringViewItem Item(Position,Text,Font,Color(Tint));
+        Item.bCentreX = Center;
+        Item.bCentreY = true;
+        Output.DrawItem(Item);
     }
     void Tag(float X, float Y, float Width, const FString& Title, dg::RGB Tint = Green)
     {
@@ -452,7 +471,9 @@ void ADriftHUD::DrawHUD()
     const int32 Index = GetOwningPlayerController() == UGameplayStatics::GetPlayerController(GetWorld(),0) ? 0 : 1;
     if (Index && !Game.Split()) return;
     const float Width = Game.Split() ? 720.0f : 1440.0f;
-    FOverlay UI{*this,Game,Width,Canvas->SizeX/Width,Canvas->SizeY/810.0f,Index};
+    const auto Metrics = FEngineFontServices::Get().GetFontMeasure();
+    if (!ensure(Metrics.IsValid())) return;
+    FOverlay UI{*this,*Canvas,*Metrics,Game,Width,Canvas->SizeX/Width,Canvas->SizeY/810.0f,Index};
     if (Game.Page == Panel::Race || Game.Page == Panel::Replay) UI.RaceHUD();
     else UI.Menu();
     if (Game.NoticeTime > 0) UI.Tag(Width*0.5f-310,12,620,Game.Notice,Signal);

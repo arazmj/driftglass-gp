@@ -8,7 +8,7 @@ public class DriftglassGP : ModuleRules
         CppStandard = CppStandardVersion.Cpp20;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine" });
         PrivateDependencyModuleNames.AddRange(new[] {
-            "InputCore", "Networking", "Sockets", "ProceduralMeshComponent"
+            "InputCore", "Networking", "Sockets", "ProceduralMeshComponent", "SlateCore"
         });
     }
 }

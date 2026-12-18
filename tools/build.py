@@ -217,11 +217,14 @@ def validate_mac(folder, sign):
     if sign:
         # UAT's -nodebuginfo omits separate symbols, not Mach-O's local object paths.
         subprocess.run(["xcrun", "strip", "-S", binary], check=True)
+        data["NSHighResolutionCapable"] = True
         if not data.get("NSLocalNetworkUsageDescription"):
             data["NSLocalNetworkUsageDescription"] = "Driftglass GP connects to friends on your LAN for private races."
-            with plist.open("wb") as output:
-                plistlib.dump(data, output)
+        with plist.open("wb") as output:
+            plistlib.dump(data, output)
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", bundle], check=True)
+    if data.get("NSHighResolutionCapable") is not True:
+        raise RuntimeError("Mac package does not enable high-resolution rendering")
     if not data.get("NSLocalNetworkUsageDescription"):
         raise RuntimeError("Missing Mac local network usage description")
     subprocess.run(["codesign", "--verify", "--strict", "--deep", bundle], check=True)
