@@ -153,7 +153,7 @@ void problem(NSString* text)
         self.preferredFramesPerSecond = 60;
         self.autoResizeDrawable = YES;
         self.framebufferOnly = YES;
-        _game = std::make_unique<gp::Game>(gp::userProfile());
+        _game = std::make_unique<gp::Game>(gp::userProfile().fileSystemRepresentation);
         _renderer = std::make_unique<gp::Renderer>(device);
         _audio = std::make_unique<gp::Audio>(*_game);
         _last = CACurrentMediaTime();

@@ -21,6 +21,8 @@ public:
     std::vector<gpu::OverlayVertex> vertices;
 
 private:
+    static constexpr float sizes[]{42,108};
+    static constexpr float rowHeight(float size) { return size*1.3f+8; }
     struct Glyph { float u, v, width, advance; };
     Glyph glyphs[2][95]{};
     struct Row { float x, y, w, h; bool adjustable; };

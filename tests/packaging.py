@@ -16,6 +16,7 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 import build
 import build_intel
+import build_windows
 import assets
 import native_matrix
 
@@ -269,6 +270,27 @@ class Packaging(unittest.TestCase):
                 build_intel.check_game(Path("Game"), "metal", Path("Screens"))
             self.assertEqual(run.call_args.args[0][:2], ["/usr/bin/arch", "-x86_64"])
 
+    def test_windows_edition_requires_system_libraries_and_static_runtime(self):
+        imports = "  D3D11.dll\n  xaudio2_9.dll\n  XINPUT1_4.dll\n  WS2_32.dll\n  KERNEL32.dll\n"
+        build_windows.check_imports(imports)
+        for unexpected in ("MSVCP140.dll", "VCRUNTIME140_1.dll", "plugin.dll"):
+            with self.assertRaisesRegex(RuntimeError, "Non-system"):
+                build_windows.check_imports(imports + "  " + unexpected + "\n")
+        with self.assertRaisesRegex(RuntimeError, "Missing"):
+            build_windows.check_imports("  KERNEL32.dll\n")
+
+    def test_windows_edition_requires_the_extracted_warp_lap_and_previews(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(build_windows.subprocess, "run") as run:
+            exe = Path(work) / "Extracted Game/DriftglassGP.exe"
+            checks = Path(work) / "QA"
+            run.return_value.returncode = 0
+            run.return_value.stdout = "DGP WINDOWS CHECK PASSED\n"
+            with self.assertRaisesRegex(RuntimeError, "lap"):
+                build_windows.check_game(exe, checks)
+            self.assertEqual(run.call_args.args[0], [exe, "--check", checks])
+            with self.assertRaisesRegex(RuntimeError, "preview"):
+                build_windows.check_frames(checks)
+
     def test_native_archive_roundtrip_and_digest(self):
         target = build.HOSTS[sys.platform]
         with tempfile.TemporaryDirectory() as work, patch.object(native_matrix, "OUT", Path(work)):
@@ -308,11 +330,11 @@ class Packaging(unittest.TestCase):
             folder = Path(work)
             probe = folder / "symbol-probe"
             probe.write_bytes(b"\x00DriftglassGP/Source/DriftGame.cpp\x00")
-            build.check_mac_paths(folder)
+            build.check_local_paths(folder)
             for encoding in ("utf-8", "utf-16le"):
                 probe.write_bytes(b"\x00" + str(root / "Intermediate").encode(encoding) + b"\x00")
                 with self.assertRaisesRegex(RuntimeError, "Local build path"):
-                    build.check_mac_paths(folder)
+                    build.check_local_paths(folder)
 
     def test_dispatch_requires_current_reservations_for_all_selected_platforms(self):
         sha = "c" * 40

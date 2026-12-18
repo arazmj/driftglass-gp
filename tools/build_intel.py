@@ -12,14 +12,13 @@ from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 from assets import ROOT, SONGS, SURFACES, textures
-from build import MODELS, OUT, archive_game, check_mac_paths, check_payload, checksum, require_file
+from build import MODELS, OUT, SIM, archive_game, check_local_paths, check_payload, checksum, require_file
 
 APP = "Driftglass GP Intel"
 NAME = "DriftglassGPIntel"
 IDENTIFIER = "io.github.arazmj.driftglassgp.intel"
 ARCHIVE = "DriftglassGP-Intel-Mac-x86_64.zip"
 MINIMUM = "13.0"
-SIM = Path("Source/DriftglassGP/Private/Sim")
 XCRUN = ["xcrun", "--sdk", "macosx"]
 
 
@@ -84,7 +83,8 @@ def build(work, folder):
                   "ImageIO", "GameController", "AVFoundation", "Foundation"]
     subprocess.run([*XCRUN, "clang++", "-arch", "x86_64", target, "-std=c++20", "-fobjc-arc", "-O2",
                     "-Wall", "-Wextra", "-Werror", "-fvisibility=hidden", "-Wl,-dead_strip",
-                    f"-ffile-prefix-map={ROOT}=DriftglassGP", "-I", SIM, *sorted(SIM.glob("*.cpp")),
+                    f"-ffile-prefix-map={ROOT}=DriftglassGP", "-I", SIM, "-I", "Desktop",
+                    *sorted(SIM.glob("*.cpp")), *sorted(Path("Desktop").glob("*.cpp")),
                     *sorted(Path("Intel").glob("*.mm")), *[v for lib in frameworks for v in ("-framework", lib)],
                     "-o", binary], check=True)
     subprocess.run([*XCRUN, "strip", "-S", "-x", binary], check=True)
@@ -94,7 +94,7 @@ def build(work, folder):
 
 def validate(folder):
     check_payload(folder)
-    check_mac_paths(folder)
+    check_local_paths(folder)
     app = folder / f"{APP}.app"
     contents = app / "Contents"
     resources = contents / "Resources"

@@ -1,6 +1,5 @@
-#include "Renderer.h"
+#include "Checks.h"
 
-#import <AVFoundation/AVFoundation.h>
 #include <algorithm>
 #include <chrono>
 #include <stdexcept>
@@ -8,13 +7,13 @@
 
 namespace gp
 {
-namespace
-{
 void require(bool condition, const char* reason)
 {
     if (!condition) throw std::runtime_error(reason);
 }
 
+namespace
+{
 void click(Game& game, Button button, int direction = 0)
 {
     auto row = std::find(game.rows.begin(),game.rows.end(),button);
@@ -32,7 +31,7 @@ Inputs drive(const Game& game)
     return controls;
 }
 
-void localChecks(NSURL* profile)
+void localChecks(const fs::path& profile)
 {
     Game game(profile);
     click(game,Button::Network);
@@ -99,7 +98,7 @@ void localChecks(NSURL* profile)
 
 void networkChecks()
 {
-    Game host(nil), guest(nil);
+    Game host, guest;
     host.options = {1,1,1,1};
     host.startLan(true,0);
     require(host.page == Page::Lobby,"Could not open a loopback host");
@@ -135,8 +134,9 @@ void networkChecks()
             "Host departure did not return the guest to LAN");
     puts("LAN rematch and host disconnect passed");
 }
+}
 
-void cpuChecks(NSURL* directory)
+void cpuChecks(const fs::path& directory, void (*checkSong)(int))
 {
     Assets assets;
     for (int i = 0; i < dg::CourseCount; ++i)
@@ -146,71 +146,58 @@ void cpuChecks(NSURL* directory)
         auto level = dg::buildTrack(track,i,props);
         require(!level.asphalt.vertices.empty() && !level.panels.vertices.empty() && !props.empty(),"Missing environment");
         for (const auto& part : assets.cars[i].parts) require(!part.surfaces.empty(),"Missing car part");
-        NSURL* url = [NSURL fileURLWithPath:resource("Music/"+std::to_string(i)+".m4a")];
-        AVAudioFile* file = [[AVAudioFile alloc] initForReading:url error:nil];
-        require(file && file.processingFormat.channelCount == 2 && file.length/file.processingFormat.sampleRate > 90,
-                "Missing or truncated soundtrack");
-        AVAudioPCMBuffer* pcm = [[AVAudioPCMBuffer alloc] initWithPCMFormat:file.processingFormat frameCapacity:4096];
-        require([file readIntoBuffer:pcm error:nil] && pcm.frameLength == 4096,"Soundtrack decode failed");
+        checkSong(i);
     }
     localChecks(directory);
     networkChecks();
-    puts("DGP INTEL CPU CHECK PASSED: x86_64, 7 original models, 3 circuits and 3 decoded soundtracks");
 }
 
-void metalChecks(NSURL* directory)
+void renderedLap(const char* edition, const Capture& render, int every)
 {
-    auto device = MTLCreateSystemDefaultDevice();
-    require(device != nil,"A Metal GPU is required for the rendered lap");
-    printf("Driftglass Intel x86_64 | Metal: %s\n",device.name.UTF8String);
-    Renderer renderer(device);
-    Game game(nil);
-    auto capture = [&](NSString* name) {
-        @autoreleasepool
-        {
-            renderer.offscreen(game,1920,1080,[directory URLByAppendingPathComponent:name]);
-        }
-    };
-    capture(@"Menu.png");
-    require(renderer.hit(0.16,0.263).row == 0,"Menu hit test failed");
+    Game game;
+    auto capture = [&](const char* name) { render(game,1920,1080,name); };
+    capture("Menu.png");
     click(game,Button::Circuit);
     click(game,Button::Laps,-1);
-    capture(@"Setup.png");
+    capture("Setup.png");
     click(game,Button::Start);
     game.advance(0.14,{});
-    capture(@"Introduction.png");
+    capture("Introduction.png");
     game.key(Key::Enter);
-    int frames = 0;
+    int frames = 0, samples = 0;
     using Clock = std::chrono::steady_clock;
     auto start = Clock::now();
     while (game.driving() && frames < 2400)
     {
-        @autoreleasepool
+        for (int j = 0; j < 2; ++j) game.advance(dg::Step,drive(game));
+        const char* file = nullptr;
+        switch (++frames)
         {
-            for (int j = 0; j < 2; ++j) game.advance(dg::Step,drive(game));
-            NSString* file = nil;
-            switch (++frames)
-            {
-                case 60: file = @"Grid.png"; break;
-                case 130: file = @"Start.png"; break;
-                case 215: file = @"Bridge.png"; break;
-                case 406: file = @"Glasswater.png"; break;
-                case 697: file = @"Coast.png"; break;
-            }
-            renderer.offscreen(game,1440,810,file ? [directory URLByAppendingPathComponent:file] : nil);
+            case 60: file = "Grid.png"; break;
+            case 130: file = "Start.png"; break;
+            case 215: file = "Bridge.png"; break;
+            case 406: file = "Glasswater.png"; break;
+            case 697: file = "Coast.png"; break;
+        }
+        if (file || frames%every == 0)
+        {
+            const bool small = !file && every > 1;
+            render(game,small ? 640 : 1440,small ? 360 : 810,file);
+            ++samples;
         }
     }
     const double duration = std::chrono::duration<double>(Clock::now()-start).count();
     require(game.page == Page::Results && game.race()->complete && game.race()->cars[game.seat()].lapsDone() == 1 &&
-            game.race()->cars[game.seat()].finish > 20 && game.tape.duration() > 20,"Packaged Metal race did not finish");
-    printf("DGP INTEL METAL LAP PASSED: %.3f s, %d offscreen frames 1440x810, %.2f wall seconds\n",
-           game.race()->cars[game.seat()].finish,frames,duration);
-    capture(@"Results.png");
+            game.race()->cars[game.seat()].finish > 20 && game.tape.duration() > 20 && samples >= 60,
+            "Packaged race did not finish or rendered too few frames");
+    printf("DGP %s LAP PASSED: %.3f s, %d offscreen frames, %.2f wall seconds\n",
+           edition,game.race()->cars[game.seat()].finish,samples,duration);
+    capture("Results.png");
     game.advance(0.2,{});
     game.advance(0.2,{});
     click(game,Button::Watch);
     game.key(Key::Right);
-    capture(@"Replay.png");
+    capture("Replay.png");
     game.key(Key::Back);
     game.key(Key::Back);
     for (int i = 0; i < 3; ++i)
@@ -222,38 +209,28 @@ void metalChecks(NSURL* directory)
         click(game,Button::Start);
         game.key(Key::Enter);
         for (int tick = 0; tick < 458; ++tick) game.advance(dg::Step,drive(game));
-        capture(std::array{@"Saffron.png",@"Ion-Rain.png",@"Split.png"}[i]);
+        capture(std::array{"Saffron.png","Ion-Rain.png","Split.png"}[i]);
         game.key(Key::Pause);
         click(game,Button::Home);
     }
     click(game,Button::Garage);
     click(game,Button::Car);
-    capture(@"Garage.png");
+    capture("Garage.png");
     game.key(Key::Back);
     click(game,Button::Settings);
     click(game,Button::Detail);
-    capture(@"Native.png");
+    capture("Native.png");
     click(game,Button::Detail);
     game.key(Key::Back);
     click(game,Button::Guide);
-    capture(@"Controls.png");
+    capture("Controls.png");
     game.key(Key::Back);
     click(game,Button::Trial);
     click(game,Button::Weather,-1);
     click(game,Button::Start);
     game.key(Key::Enter);
     for (int tick = 0; tick < 552; ++tick) game.advance(dg::Step,drive(game));
-    renderer.offscreen(game,2560,1080,[directory URLByAppendingPathComponent:@"Fast-Mist.png"]);
-    puts("DGP INTEL METAL CHECK PASSED: all venues, rain, individual split views, replay and garage");
-}
-}
-
-void diagnostics(bool metal, NSURL* directory)
-{
-    require(![NSFileManager.defaultManager fileExistsAtPath:directory.path] &&
-            [NSFileManager.defaultManager createDirectoryAtURL:directory withIntermediateDirectories:YES
-                                                   attributes:nil error:nil],"Select a new diagnostics directory");
-    if (metal) metalChecks(directory);
-    else cpuChecks(directory);
+    render(game,2560,1080,"Fast-Mist.png");
+    printf("DGP %s CHECK PASSED: all venues, rain, individual split views, replay and garage\n",edition);
 }
 }

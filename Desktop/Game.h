@@ -1,12 +1,12 @@
 #pragma once
 
-#import <Foundation/Foundation.h>
 #include "Ghost.h"
 #include "Lan.h"
 #include "Model.h"
 #include "Replay.h"
 #include "Synth.h"
 #include <array>
+#include <filesystem>
 #include <string>
 
 namespace gp
@@ -21,7 +21,9 @@ enum class Button
 };
 enum class Key { Up, Down, Left, Right, Enter, Back, Delete, Pause, Camera, Camera2, Recover, Recover2 };
 
-NSString* resource(const std::string& file);
+namespace fs = std::filesystem;
+fs::path resourcePath(const std::string& file);
+std::string lanIP();
 std::string timecode(double seconds);
 const char* caption(Button action);
 struct Assets
@@ -34,7 +36,7 @@ struct Assets
 class Game
 {
 public:
-    explicit Game(NSURL* profile);
+    explicit Game(fs::path profile = {});
     ~Game();
     Game(const Game&) = delete;
     Game& operator=(const Game&) = delete;
@@ -77,13 +79,14 @@ public:
     std::string address, localIP, notice;
 
 private:
-    NSURL* profile;
+    fs::path profile;
     std::optional<dg::Race> local;
     double remainder = 0;
     bool recover[2]{}, joinAfterEdit = false;
     Button edit = Button::Back;
     std::string buffer;
-    int socketFD = -1, cue = 4;
+    intptr_t socketFD = -1;
+    int cue = 4;
     dg::Phase previous = dg::Phase::Offline;
     void open(Page next, int focus = 0);
     void back();
@@ -94,7 +97,7 @@ private:
     void receive();
     void flush();
     void sync();
-    NSURL* recordFile(int course) const;
+    fs::path recordFile(int course) const;
     bool readGhost(dg::Ghost& record, const dg::Track& course);
 };
 }

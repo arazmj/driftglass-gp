@@ -1,9 +1,7 @@
 #include "Overlay.h"
 
-#import <CoreText/CoreText.h>
 #include <algorithm>
 #include <cctype>
-#include <stdexcept>
 
 namespace gp
 {
@@ -11,8 +9,11 @@ namespace
 {
 constexpr dg::RGB Ink = 0x070e1f, Card = 0x152039, Ice = 0xf6f9ff, Muted = 0xb2c4db;
 constexpr dg::RGB Mint = 0x55f2de, Lime = 0xe1ff53, Orange = 0xff926d;
-constexpr float sizes[]{42,108};
-constexpr float rowHeight(float size) { return size*1.3f+8; }
+#ifdef _WIN32
+constexpr const char* Edition = "WINDOWS   /   DX11";
+#else
+constexpr const char* Edition = "INTEL MAC    /    METAL";
+#endif
 
 unsigned rgba(dg::RGB color, float alpha = 1)
 {
@@ -24,49 +25,6 @@ std::string upper(std::string text)
     for (auto& c : text) c = char(std::toupper(static_cast<unsigned char>(c)));
     return text;
 }
-}
-
-std::vector<uint8_t> Overlay::buildAtlas()
-{
-    std::vector<uint8_t> pixels(atlasSize*atlasSize);
-    auto space = CGColorSpaceCreateDeviceGray();
-    auto ctx = CGBitmapContextCreate(pixels.data(),atlasSize,atlasSize,8,atlasSize,space,kCGImageAlphaNone);
-    CGColorSpaceRelease(space);
-    if (!ctx) throw std::runtime_error("Could not prepare the HUD font atlas");
-    CGContextSetGrayFillColor(ctx,1,1);
-    CGContextSetShouldSmoothFonts(ctx,false);
-    CGContextSetShouldAntialias(ctx,true);
-    int x = 0, y = 0;
-    for (int face = 0; face < 2; ++face)
-    {
-        const float size = sizes[face];
-        auto font = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem,size,nullptr);
-        if (!font) { CGContextRelease(ctx); throw std::runtime_error("System font unavailable"); }
-        for (UniChar code = 32; code <= 126; ++code)
-        {
-            CGGlyph glyph = 0;
-            CTFontGetGlyphsForCharacters(font,&code,&glyph,1);
-            CGSize advance;
-            CTFontGetAdvancesForGlyphs(font,kCTFontOrientationHorizontal,&glyph,&advance,1);
-            int width = int(std::ceil(advance.width))+14;
-            if (x+width > atlasSize) { x = 0; y += int(std::ceil(rowHeight(size))); }
-            if (y+rowHeight(size) > atlasSize || !glyph)
-            {
-                CFRelease(font);
-                CGContextRelease(ctx);
-                throw std::runtime_error("Incomplete system font atlas");
-            }
-            CGPoint origin = CGPointMake(x+7,atlasSize-y-size);
-            CTFontDrawGlyphs(font,&glyph,&origin,1,ctx);
-            glyphs[face][code-32] = {float(x),float(y),float(width),float(advance.width)};
-            x += width;
-        }
-        CFRelease(font);
-        x = 0;
-        y += int(std::ceil(rowHeight(size)));
-    }
-    CGContextRelease(ctx);
-    return pixels;
 }
 
 void Overlay::quad(float2 a, float2 b, float2 c, float2 d, unsigned color, unsigned image, float2 uv, float2 size)
@@ -93,7 +51,7 @@ void Overlay::slant(float x, float y, float width, float height, dg::RGB color, 
 void Overlay::line(float2 a, float2 b, float thickness, dg::RGB color, float opacity)
 {
     const auto delta = b-a;
-    const float length = simd_length(delta);
+    const float length = std::hypot(delta.x,delta.y);
     if (length < 0.001f) return;
     float2 half = float2{delta.y,-delta.x} * (thickness*0.5f/length);
     quad(a+half,b+half,b-half,a-half,rgba(color,opacity));
@@ -365,7 +323,7 @@ void Overlay::menu(const Game& game)
     text(game.editing() ? "TYPE   EDIT      /      RETURN   APPLY      /      ESC   CANCEL      /      BACKSPACE   DELETE" :
          "ARROWS   NAVIGATE      /      RETURN   SELECT      /      ESC   BACK      /      F11   FULLSCREEN",
          64,h-26,15,Mint,w-380);
-    text("INTEL MAC    /    METAL",w-63,h-26,14,Muted,231,1);
+    text(Edition,w-63,h-26,14,Muted,231,1);
 }
 
 void Overlay::hud(const Game& game, int player, const std::vector<dg::Car>& cars, const gpu::Frame& frame)

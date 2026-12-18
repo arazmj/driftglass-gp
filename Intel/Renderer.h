@@ -7,6 +7,8 @@
 
 namespace gp
 {
+NSString* resource(const std::string& file);
+
 class Renderer
 {
 public:

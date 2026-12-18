@@ -1,28 +1,29 @@
 #include "Game.h"
 
 #include <algorithm>
+#include <fstream>
+#include <random>
+#include <stdexcept>
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
 #include <arpa/inet.h>
 #include <fcntl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <stdexcept>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
 
 namespace gp
 {
-NSString* resource(const std::string& file)
-{
-    return [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@(file.c_str())];
-}
-
 Assets::Assets()
 {
     auto read = [](dg::Model& model, std::string name, bool car) {
-        NSData* data = [NSData dataWithContentsOfFile:resource("Models/" + name + ".obj")];
-        if (!data.length) throw std::runtime_error("Missing model: " + name);
+        std::ifstream file(resourcePath("Models/" + name + ".obj"),std::ios::binary);
+        if (!file) throw std::runtime_error("Missing model: " + name);
+        std::string data{std::istreambuf_iterator<char>(file),{}};
         std::string error;
-        if (!model.load({static_cast<const char*>(data.bytes), data.length}, car, error))
+        if (!model.load(data,car,error))
             throw std::runtime_error(name + ": " + error);
     };
     for (int i = 0; i < dg::Models; ++i) read(cars[i], dg::ModelNames[i], true);
@@ -56,9 +57,9 @@ static int cycle(int value, int size, int delta)
     return (value + size + delta) % size;
 }
 
-Game::Game(NSURL* directory) : profile(directory)
+Game::Game(fs::path directory) : profile(std::move(directory))
 {
-    if (profile)
+    if (!profile.empty())
     {
         config(false);
         for (int i = 0; i < dg::CourseCount; ++i)
@@ -78,56 +79,23 @@ void Game::notify(std::string text)
     noticeTime = 4.5;
 }
 
-void Game::config(bool write)
+fs::path Game::recordFile(int course) const
 {
-    if (!profile) return;
-    NSURL* file = [profile URLByAppendingPathComponent:@"Driver.plist"];
-    if (write)
-    {
-        NSDictionary* values = @{@"name": @(driver[0].name.c_str()), @"model": @(driver[0].model),
-            @"paint": @(driver[0].paint), @"model2": @(driver[1].model), @"paint2": @(driver[1].paint),
-            @"camera": @(camera[0]), @"camera2": @(camera[1]), @"music": @(music), @"effects": @(effects),
-            @"automatic": @(automatic), @"motion": @(motion), @"detail": @(detail)};
-        if (![values writeToURL:file error:nil]) notify("Could not save your driver settings.");
-        return;
-    }
-    if (![NSFileManager.defaultManager fileExistsAtPath:file.path]) return;
-    NSDictionary* values = [NSDictionary dictionaryWithContentsOfURL:file error:nil];
-    if (!values) { notify("Driver settings unreadable. Using defaults."); return; }
-    auto option = [&](NSString* name, int initial, int max) {
-        id value = values[name];
-        return [value isKindOfClass:NSNumber.class] ? std::clamp([value intValue], 0, max) : initial;
-    };
-    if ([values[@"name"] isKindOfClass:NSString.class])
-    {
-        driver[0].name = [values[@"name"] UTF8String];
-        if (!driver[0].valid()) driver[0].name = "Racer";
-    }
-    driver[0].model = option(@"model", 0, 2);
-    driver[1].model = option(@"model2", 1, 2);
-    driver[0].paint = option(@"paint", 0, 7);
-    driver[1].paint = option(@"paint2", 1, 7);
-    camera[0] = option(@"camera", 0, 2);
-    camera[1] = option(@"camera2", 0, 2);
-    music = option(@"music", music, 10);
-    effects = option(@"effects", effects, 10);
-    automatic = option(@"automatic", 0, 1);
-    motion = option(@"motion", 1, 1);
-    detail = option(@"detail", 0, 2);
-}
-
-NSURL* Game::recordFile(int course) const
-{
-    return [profile URLByAppendingPathComponent:[NSString stringWithFormat:@"Trial-%d.dgg", course]];
+    return profile / ("Trial-" + std::to_string(course) + ".dgg");
 }
 
 bool Game::readGhost(dg::Ghost& record, const dg::Track& course)
 {
-    NSURL* file = recordFile(course.id);
-    if (!profile || ![NSFileManager.defaultManager fileExistsAtPath:file.path]) return false;
-    NSData* data = [NSData dataWithContentsOfURL:file options:NSDataReadingMappedIfSafe error:nil];
-    if (data.length && data.length < 1000000 &&
-        record.load({static_cast<const uint8_t*>(data.bytes), data.length}, course)) return true;
+    const auto file = recordFile(course.id);
+    if (profile.empty() || !fs::exists(file)) return false;
+    std::ifstream stream(file,std::ios::binary|std::ios::ate);
+    const std::streamoff length = stream.tellg();
+    if (length > 0 && length < 1000000)
+    {
+        dg::Bytes data(static_cast<size_t>(length));
+        stream.seekg(0);
+        if (stream.read(reinterpret_cast<char*>(data.data()),length) && record.load(data,course)) return true;
+    }
     notify("A time-trial record is unreadable.");
     return false;
 }
@@ -467,10 +435,19 @@ void Game::advance(double dt, const Inputs& input)
             if (mode == dg::Mode::Trial && ghost.update(*local))
             {
                 records[options.course] = ghost.best;
-                const auto bytes = ghost.encode();
-                if (profile && ![[NSData dataWithBytes:bytes.data() length:bytes.size()]
-                                writeToURL:recordFile(options.course) atomically:YES])
-                    notify("Could not save your ghost.");
+                if (!profile.empty())
+                {
+                    const auto data = ghost.encode();
+                    const auto file = recordFile(options.course);
+                    auto temp = file;
+                    temp += ".tmp";
+                    std::ofstream stream(temp,std::ios::binary);
+                    stream.write(reinterpret_cast<const char*>(data.data()),data.size());
+                    stream.close();
+                    std::error_code error;
+                    if (stream) fs::rename(temp,file,error);
+                    if (!stream || error) notify("Could not save your ghost.");
+                }
             }
             if (local->complete) finish();
         }
@@ -546,21 +523,14 @@ dg::Sound Game::sound() const
     return mix;
 }
 
-static std::string lanIP()
+static bool nonblocking(intptr_t fd)
 {
-    ifaddrs* list = nullptr;
-    std::string ip = "Use the host's LAN IPv4 address";
-    if (getifaddrs(&list) < 0) return ip;
-    for (auto* adapter = list; adapter; adapter = adapter->ifa_next)
-    {
-        if (!adapter->ifa_addr || adapter->ifa_addr->sa_family != AF_INET ||
-            !(adapter->ifa_flags & IFF_UP) || strncmp(adapter->ifa_name, "en", 2) != 0) continue;
-        char text[INET_ADDRSTRLEN];
-        auto* addr = reinterpret_cast<sockaddr_in*>(adapter->ifa_addr);
-        if (inet_ntop(AF_INET, &addr->sin_addr, text, sizeof text)) { ip = text; break; }
-    }
-    freeifaddrs(list);
-    return ip;
+#ifdef _WIN32
+    u_long enabled = 1;
+    return ioctlsocket(fd,FIONBIO,&enabled) == 0;
+#else
+    return fcntl(fd,F_SETFL,O_NONBLOCK) == 0;
+#endif
 }
 
 void Game::startLan(bool host, uint16_t port)
@@ -576,9 +546,10 @@ void Game::startLan(bool host, uint16_t port)
     bindTo.sin_family = AF_INET;
     bindTo.sin_port = htons(host ? port : 0);
     // An ephemeral test host must never accept traffic from outside loopback.
-    bindTo.sin_addr.s_addr = htonl(port == 0 ? INADDR_LOOPBACK : INADDR_ANY);
-    socketFD = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (socketFD < 0 || fcntl(socketFD, F_SETFL, O_NONBLOCK) < 0 ||
+    bindTo.sin_addr.s_addr = htonl(port == 0 || (!host && ntohl(remote.s_addr) == INADDR_LOOPBACK)
+                                 ? INADDR_LOOPBACK : INADDR_ANY);
+    socketFD = static_cast<intptr_t>(socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP));
+    if (socketFD < 0 || !nonblocking(socketFD) ||
         bind(socketFD, reinterpret_cast<sockaddr*>(&bindTo), sizeof bindTo) < 0)
     {
         disconnect();
@@ -586,7 +557,7 @@ void Game::startLan(bool host, uint16_t port)
         return;
     }
     mode = dg::Mode::Lan;
-    const auto identifier = arc4random() | 1u;
+    const auto identifier = std::random_device{}() | 1u;
     if (host)
     {
         localIP = port ? lanIP() : "127.0.0.1";
@@ -612,10 +583,17 @@ void Game::receive()
         uint8_t payload[dg::MaxPacket + 1];
         sockaddr_in from{};
         socklen_t size = sizeof from;
-        const auto n = recvfrom(socketFD, payload, sizeof payload, 0, reinterpret_cast<sockaddr*>(&from), &size);
+        const auto n = recvfrom(socketFD, reinterpret_cast<char*>(payload), sizeof payload, 0,
+                                reinterpret_cast<sockaddr*>(&from), &size);
         if (n < 0)
         {
-            if (errno != EAGAIN && errno != EWOULDBLOCK) notify("LAN receive failed. Check network access.");
+#ifdef _WIN32
+            if (WSAGetLastError() == WSAEMSGSIZE) continue;
+            const bool idle = WSAGetLastError() == WSAEWOULDBLOCK;
+#else
+            const bool idle = errno == EAGAIN || errno == EWOULDBLOCK;
+#endif
+            if (!idle) notify("LAN receive failed. Check network access.");
             break;
         }
         lan.receive({ntohl(from.sin_addr.s_addr), ntohs(from.sin_port)}, {payload, static_cast<size_t>(n)});
@@ -631,9 +609,9 @@ void Game::flush()
         dest.sin_family = AF_INET;
         dest.sin_addr.s_addr = htonl(packet.to.ip);
         dest.sin_port = htons(packet.to.port);
-        const auto sent = sendto(socketFD, packet.data.data(), packet.data.size(), 0,
+        const auto sent = sendto(socketFD, reinterpret_cast<const char*>(packet.data.data()), int(packet.data.size()), 0,
                                  reinterpret_cast<sockaddr*>(&dest), sizeof dest);
-        if (sent != static_cast<ssize_t>(packet.data.size())) notify("LAN send failed. Check the host IP and LAN access.");
+        if (sent < 0 || size_t(sent) != packet.data.size()) notify("LAN send failed. Check the host IP and LAN access.");
     }
     lan.outgoing.clear();
 }
@@ -643,7 +621,11 @@ void Game::disconnect()
     if (socketFD < 0) return;
     lan.leave();
     flush();
+#ifdef _WIN32
+    closesocket(socketFD);
+#else
     close(socketFD);
+#endif
     socketFD = -1;
     previous = dg::Phase::Offline;
 }

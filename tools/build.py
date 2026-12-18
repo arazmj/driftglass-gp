@@ -26,6 +26,7 @@ TARGETS = {"Mac": "macOS-arm64", "Linux": "Linux-x86_64", "Win64": "Windows-x64"
 LINUX_SDK = "v26_clang-20.1.8-rockylinux8"
 STAGE = "/Game/Generated/StartLine"
 MODELS = ("Vela", "Kestrel", "Pulse", "Marina", "Solar", "Spire", "Grandstand")
+SIM = Path("Source/DriftglassGP/Private/Sim")
 
 
 def checked_engine(root, target):
@@ -232,8 +233,9 @@ def validate_mac(folder, sign):
     return binary
 
 
-def check_mac_paths(folder):
-    needles = [path.encode(encoding) for path in (str(Path.home()), str(ROOT), ".copilot/session-state/")
+def check_local_paths(folder):
+    paths = {str(Path.home()), Path.home().as_posix(), str(ROOT), ROOT.as_posix(), ".copilot/session-state/"}
+    needles = [path.encode(encoding) for path in paths
                for encoding in ("utf-8", "utf-16le")]
     for path in folder.rglob("*"):
         if path.is_symlink() or not path.is_file() or not path.stat().st_size:
@@ -326,7 +328,7 @@ def package(target, dest):
     if not any(p.is_file() and p.stat().st_size for p in extracted.rglob("NOTICES.txt")):
         raise RuntimeError("Missing Unreal third-party NOTICES.txt in archive")
     if target == "Mac":
-        check_mac_paths(extracted)
+        check_local_paths(extracted)
     smoke(launcher, OUTPUT / "packaged-lap.log")
     digest = checksum(archive)
     sidecar = archive.with_name(name + ".sha256")

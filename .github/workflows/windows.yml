@@ -1,0 +1,73 @@
+name: Windows x64 - Direct3D 11 game
+
+on:
+  push:
+    branches: [unreal-engine]
+    paths:
+      - 'Windows/**'
+      - 'Desktop/**'
+      - 'Source/DriftglassGP/Private/Sim/**'
+      - 'Content/Models/**'
+      - 'Art/**'
+      - 'tools/build_windows.py'
+      - 'tools/build.py'
+      - 'tools/assets.py'
+      - 'tests/packaging.py'
+      - '.github/workflows/windows.yml'
+      - 'LICENSE'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.ref == 'refs/heads/unreal-engine' && github.event.repository.private == false
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the shared game and the packaging guards
+        run: |
+          python tests/run.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tests/packaging.py
+      - name: Locate the build-time audio converter
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            $encoder = Join-Path $env:RUNNER_TEMP encoder
+            'imageio-ffmpeg==0.6.0 --hash=sha256:02fa47c83703c37df6bfe4896aab339013f62bf02c5ebf2dce6da56af04ffc0a' |
+              python -m pip install --no-deps --only-binary=:all: --require-hashes --target $encoder -r -
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $env:PYTHONPATH = $encoder
+            $exe = python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            "FFMPEG=$exe" >> $env:GITHUB_ENV
+          }
+      - name: Compile, package, extract and run the Direct3D 11 WARP race
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          python tools\build_windows.py --frames .build\WindowsFrames
+      - name: Upload the standalone Windows package and SHA-256
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DriftglassGP-Windows-x64-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            .build/DriftglassGP-Windows-x64.zip
+            .build/DriftglassGP-Windows-x64.zip.sha256
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: Upload the extracted game's frames separately
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DriftglassGP-DX11-Frames-${{ github.sha }}-${{ github.run_attempt }}
+          path: .build/WindowsFrames/*.png
+          include-hidden-files: true
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7

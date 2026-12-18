@@ -5,6 +5,7 @@ on:
     branches: [unreal-engine]
     paths:
       - 'Intel/**'
+      - 'Desktop/**'
       - 'Source/DriftglassGP/Private/Sim/**'
       - 'Content/Models/**'
       - 'Art/**'

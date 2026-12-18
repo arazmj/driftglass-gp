@@ -1,12 +1,12 @@
-# Driftglass GP · Unreal Engine 5.9.0 and Intel Mac Metal
+# Driftglass GP · Windows and macOS
 
-An original arcade racer for **Apple Silicon and Intel Macs**, also targeting Linux x86_64 and Windows x64. On Intel Macs, use the [standalone Metal edition](#intel-mac-edition) rather than the Apple Silicon Unreal app. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions.
+An original arcade racer for [Windows x64](#windows-direct3d-11-edition), [Intel Mac](#intel-mac-edition) and [Apple Silicon](#unreal-engine-builds). The Windows Direct3D 11, Intel Metal and Apple Silicon Unreal editions share Alpha 3's C++ racing simulation and original art. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions.
 
 ![Glasswater Key from the chase camera in Driftglass GP](docs/Glasswater-Key.jpg)
 
 *In-game capture from the packaged Unreal build on Apple Silicon. [Saffron Ridge at sunset](docs/Saffron-Ridge.jpg) · [Ion Harbor in the rain](docs/Ion-Harbor.jpg) · [Two-player race](docs/Split-Screen.jpg)*
 
-**Build status:** The macOS arm64 Development package was built locally with UE 5.9.0 and Xcode 27.3. The extracted game completed a timed lap on Metal. Native Linux and Windows packages remain unverified. [Hosted checks](https://github.com/arazmj/driftglass-gp/actions/workflows/portable.yml) exercise shared C++ and packaging tests on three operating systems, not Unreal. The separate [native game jobs](https://github.com/arazmj/driftglass-gp/actions/workflows/native.yml) require provisioned Unreal machines.
+**Builds:** The macOS arm64 Development package was built locally with UE 5.9.0 and Xcode 27.3. The extracted game completed a timed lap on Metal. The **Unreal** targets for Linux and Windows remain unverified. The standalone [Windows](https://github.com/arazmj/driftglass-gp/actions/workflows/windows.yml) and [Intel Mac](https://github.com/arazmj/driftglass-gp/actions/workflows/intel.yml) jobs use standard GitHub-hosted runners without Unreal.
 
 ## What's in this port
 
@@ -23,11 +23,33 @@ The Vela, Kestrel and Pulse are [original models](Content/Models) ([offline Blen
 
 Choose **Clear**, **Rain** or **Mist**. Rain beads on the body and glass, pools on the asphalt and produces tyre spray. Wet surfaces reflect nearby objects using screen-space reflections; the sky capture and panoramic glass reflections supply distant detail. Weather does not change lap physics. No hardware ray tracing or baked lightmaps are required.
 
-**Settings → 3D resolution** controls the scene separately from the native-resolution HUD. Auto renders the single-player scene at full resolution up to the pixel count of 1920×1080, then scales with display size. In split screen, Auto caps the combined scene at the equivalent of 870p. Native 100% favors detail; Fast 50% renders at half width and height. The choice persists across launches.
+**Settings → 3D resolution** (Unreal) or **3D detail** (standalone) controls the scene separately from the native-resolution HUD. Auto limits the single-player scene to at most the pixel count of 1920×1080, with lower budgets for integrated GPUs and split screen. Native favors detail; Fast reduces GPU load. The choice persists across launches.
 
 The [original texture maps](Art/Surfaces) use two scales of road detail. The full-width RoadWear tile stores rubber and repairs, water coverage and polish in RGB. Tarmac and Aggregate add fine grain and normals along the spline. Puddles flatten those normals and reduce roughness. Strata supplies layered stone relief, Frond uses alpha cutouts, Circuit carries the track signs and plates, Glazing lights the harbor windows, and Veil contains the effects masks. Beads stores droplet slopes and coverage. The three 4096×2048 panoramas share the sun or moon bearing with the directional light.
 
-Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. [Controls and LAN play](PLAYING.txt)
+Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. Controls and LAN play: [Windows](Windows/PLAYING.txt) · [Intel Mac](Intel/PLAYING.txt) · [Unreal](PLAYING.txt).
+
+## Windows Direct3D 11 edition
+
+**Players:** Download `DriftglassGP-Windows-x64.zip` and the matching `.zip.sha256` from [Releases](https://github.com/arazmj/driftglass-gp/releases). Compare `Get-FileHash .\DriftglassGP-Windows-x64.zip -Algorithm SHA256` in PowerShell with the sidecar. Use **Extract All** and open **DriftglassGP.exe** beside `Data`. The executable is unsigned. It needs Windows 10 or 11 x64 and a Direct3D 11 GPU supporting feature level 11.0. No Unreal, redistributable, launcher or codec installation is needed.
+
+Use WASD to drive, Space to drift, Shift for boost, C to change cameras and F11 for fullscreen. The [Windows guide](Windows/PLAYING.txt) covers P2, XInput controllers, the replay controls and hosting on a trusted LAN. Use matching Windows builds for LAN; mixed editions and separate PCs have not been tested. Settings and personal-best ghosts live in `%LOCALAPPDATA%\Driftglass GP`.
+
+The [Win32 app](Windows) shares the [desktop game, scene, lighting and HUD](Desktop) with Intel Metal. It uses Shader Model 5, HDR scene targets, optional multisampling, shadow maps, wet-surface reflections, a native-resolution system-font atlas and XAudio2. The standalone lighting, motion effects and detail presets differ from Unreal. Normal play uses hardware Direct3D 11. The automated rendering check uses Microsoft's WARP software device, not a physical graphics card.
+
+**Build:** Use a VS 2022 x64 Native Tools Command Prompt with the Desktop C++ workload and a Windows 10/11 SDK including `fxc` and `rc`. Put 64-bit Python 3.10+, ImageMagick 7 and FFmpeg on `PATH`. Run from the project root:
+
+```bat
+python tools\build_windows.py --frames .build\WindowsFrames
+```
+
+The build embeds compiled shaders and the icon, statically links the C++ runtime, creates the ZIP, extracts it and runs the extracted game. It checks the PE architecture, system DLLs, assets, license, saved ghost, replay and a real UDP race with rematch and disconnect. It also runs a complete WARP lap, captures 17 frames from the production renderer, and exercises a hidden Win32 window, input and DXGI presentation. The game uses a disposable profile for these checks. They do not measure GPU performance, audio output or physical gamepad behavior.
+
+Find the ZIP and checksum under `.build`. Omit `--frames` to discard the previews, or use a new directory on each run. To retest **trusted** matching bytes rather than rebuilding, keep the checksum next to the ZIP and run:
+
+```bat
+python tools\build_windows.py --verify .build\DriftglassGP-Windows-x64.zip --frames .build\WindowsRecheck
+```
 
 ## Intel Mac edition
 
@@ -109,6 +131,8 @@ The script **extracts the archive and starts that copy** with `-DGPTestRace`. It
 | `DriftglassGP-UE59-Windows-x64-Development.zip` | Run `DriftglassGP.exe` from the extracted root. |
 
 ## GitHub Actions
+
+The [Direct3D 11 workflow](.github/workflows/windows.yml) runs on standard `windows-2022` for relevant `unreal-engine` pushes or manual dispatch on that branch in a public repository. It uploads the playable ZIP and SHA-256 together, and the actual WARP captures as a **separate** frames artifact. It does not publish releases.
 
 The [Intel Mac workflow](.github/workflows/intel.yml) uses a standard GitHub-hosted `macos-15-intel` runner in this public repository, with no Unreal installation. It builds and signs the Intel app on relevant `unreal-engine` pushes or manual dispatch, tests shared game code and the extracted app's CPU and real loopback multiplayer paths, and uploads the ZIP and SHA-256 sidecar as an artifact. This is not a GPU test or a GitHub release. Run the separate Metal check above on GPU hardware before distribution.
 
