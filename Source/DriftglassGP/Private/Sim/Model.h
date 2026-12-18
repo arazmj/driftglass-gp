@@ -21,6 +21,7 @@ struct Model
     std::array<Part, 5> parts;
     Point low, high;
     bool load(std::string_view source, bool car, std::string& error);
+    Mesh contactPatch() const;
 };
 
 std::vector<Landmark> placeProps(const Track& track, const Model& local, const Model& stand);

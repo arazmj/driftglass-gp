@@ -9,8 +9,10 @@ class AActor;
 class ADriftViewPawn;
 class USceneComponent;
 class UAudioComponent;
+class UDirectionalLightComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UPointLightComponent;
 class UProceduralMeshComponent;
 class USoundWave;
 class USoundWaveProcedural;
@@ -20,10 +22,12 @@ class UWorld;
 struct FDriftCar
 {
     USceneComponent* Pivot = nullptr;
-    USceneComponent* Body = nullptr;
+    UProceduralMeshComponent* Body = nullptr;
     USceneComponent* Wheels[4]{};
     UMaterialInstanceDynamic* Brake = nullptr;
     UProceduralMeshComponent* Boost = nullptr;
+    UProceduralMeshComponent* Spray = nullptr;
+    UPointLightComponent* Tail = nullptr;
     double Roll = 0;
 };
 
@@ -33,10 +37,12 @@ public:
     bool Load(UWorld* World, FString& Error);
     void Release();
     void SetTrack(const dg::Track& Track, int32 Weather);
+    void StartLights(int32 Count);
+    void SplitBudget(bool Split);
     void SetCars(const std::vector<dg::Car>& Cars);
-    void Move(const std::vector<dg::Car>& Cars, const dg::Track& Track, float DeltaSeconds, double Prediction);
+    void Move(const std::vector<dg::Car>& Cars, const dg::Track& Track, float DeltaSeconds, double Prediction, bool Motion);
     void Ghost(const dg::Track& Track, int32 Model, double Distance, double Offset, double Yaw, bool Visible);
-    void Camera(ADriftViewPawn& Pawn, const dg::View& View, bool Split, bool Motion, float DeltaSeconds);
+    void Camera(ADriftViewPawn& Pawn, const dg::View& View, bool Split, bool Motion, float DeltaSeconds, int32 ChaseSlot);
     void Sound(const dg::Sound& Mix, int32 Song, bool Paused);
     dg::Synth Synth;
 
@@ -46,6 +52,7 @@ private:
     AActor* Background = nullptr;
     AActor* Garage = nullptr;
     AActor* Speakers = nullptr;
+    UDirectionalLightComponent* Sun = nullptr;
     UAudioComponent* Music = nullptr;
     UAudioComponent* Effects = nullptr;
     USoundWaveProcedural* Stream = nullptr;
@@ -55,6 +62,7 @@ private:
     std::array<dg::Model, 3> Models;
     std::array<dg::Model, 4> Props;
     TArray<FDriftCar> Fleet;
+    UMaterialInstanceDynamic* Signals[3]{};
     FDriftCar Phantom;
     int32 Course = -1, Sky = -1, CurrentSong = -1, GhostModel = -1;
 

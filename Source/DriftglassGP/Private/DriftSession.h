@@ -14,7 +14,7 @@ enum class EGridAction
 {
     Solo, Trial, Split, Lan, Garage, Settings, Guide, Exit,
     Start, Track, Laps, Difficulty, Weather, Car, Paint, Car2, Paint2, Name,
-    Music, Effects, Automatic, View, Motion, Fullscreen, Host, Join, IP, Launch,
+    Music, Effects, Automatic, View, Motion, Fullscreen, Resolution, Host, Join, IP, Launch,
     Leave, Resume, Restart, Rematch, Watch, Change, Menu, Back
 };
 
@@ -22,8 +22,9 @@ struct FDriverPrefs
 {
     dg::Driver Driver;
     dg::Driver Second{"Player 2",1,1};
-    int32 Camera[2]{}, Music = 4, Effects = 7, Automatic = 0, Motion = 1;
+    int32 Camera[2]{}, Music = 4, Effects = 7, Automatic = 0, Motion = 1, Resolution = 0;
     void Config(bool Write);
+    void ApplyResolution(bool Split = false) const;
 };
 
 class FDriftSession

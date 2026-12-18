@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile
 
-from assets import ROOT, OUTPUT, SONGS, SURFACES, prepare
+from assets import MATERIALS, ROOT, OUTPUT, SONGS, SURFACES, prepare
 
 PROJECT = ROOT / "DriftglassGP.uproject"
 OUT = ROOT / ".build"
@@ -26,7 +26,6 @@ TARGETS = {"Mac": "macOS-arm64", "Linux": "Linux-x86_64", "Win64": "Windows-x64"
 LINUX_SDK = "v26_clang-20.1.8-rockylinux8"
 STAGE = "/Game/Generated/StartLine"
 MODELS = ("Vela", "Kestrel", "Pulse", "Marina", "Solar", "Spire", "Grandstand")
-MATERIALS = ("Solid", "Paint", "Glass", "Asphalt", "Water", "Sky", "Ghost")
 
 
 def checked_engine(root, target):
@@ -138,6 +137,8 @@ def commands(tools, target, dest):
             "-AdditionalCookerOptions=-NoCrashReports -NoAnalytics"]
     if target == "Win64":
         cook.append("-prereqs")
+    if target == "Mac":
+        content.extend(["-RenderOffScreen", "-MetalOffscreenOnly"])
     return build_editor, content, cook
 
 
@@ -267,8 +268,9 @@ def validate_game(folder, target, *, sign=False):
 
 def smoke(binary, log):
     log.unlink(missing_ok=True)
+    offscreen = ["-RenderOffScreen", "-MetalOffscreenOnly"] if sys.platform == "darwin" else []
     subprocess.run([binary, "-DGPTestRace", "-unattended", "-NoSound", "-nosplash", "-windowed",
-                    "-NoCrashReports", "-NoAnalytics",
+                    "-NoCrashReports", "-NoAnalytics", *offscreen, f"-UserDir={log.parent / 'LapProfile'}",
                     "-ResX=1280", "-ResY=720", f"-abslog={log}"], cwd=binary.parent,
                    check=True, timeout=300)
     if not log.is_file() or not re.search(r"DGP PACKAGED LAP PASSED: [1-9]\d*\.\d{3}\b",

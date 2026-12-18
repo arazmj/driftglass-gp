@@ -27,7 +27,17 @@ void Mesh::quad(Point a, Point b, Point c, Point d, RGB color)
 
 void Mesh::fade(Point a, Point b, Point c, Point d, RGB first, RGB last)
 {
-    vertices.insert(vertices.end(), {{a,first}, {b,first}, {c,last}, {a,first}, {c,last}, {d,last}});
+    patch({a,first},{b,first},{c,last},{d,last});
+}
+
+void Mesh::patch(Vertex a, Vertex b, Vertex c, Vertex d)
+{
+    vertices.insert(vertices.end(), {a,b,c,a,c,d});
+}
+
+void Mesh::card(Point a, Point b, Point c, Point d, RGB color, double u, double v, double width, double height)
+{
+    patch({a,color,{},u,v},{b,color,{},u+width,v},{c,color,{},u+width,v+height},{d,color,{},u,v+height});
 }
 
 void Mesh::box(Point p, Point size, RGB color, Frame basis)
@@ -64,15 +74,51 @@ void Mesh::rod(Point a, Point b, double r, RGB color, int sides, double endRadiu
     }
 }
 
-Mesh jets()
+Mesh plate(int model)
+{
+    constexpr double mount[]{-2.373,-2.437,-2.238};
+    const double x = mount[model];
+    Mesh m;
+    m.card({x,-0.21,0.443},{x,0.21,0.443},{x,0.21,0.338},{x,-0.21,0.338},
+           0xffffff,1538./2048,(514.+84*model)/1024,332./2048,80./1024);
+    return m;
+}
+
+Mesh jets(int model)
 {
     Mesh m;
+    constexpr Point pipes[]{{-2.345,0.758,0.285},{-2.425,0.640,0.285},{-2.226,0.637,0.295}};
     for (double sign : {-1.0, 1.0})
+    for (int pipe = 0; pipe < (model ? 2 : 1); ++pipe)
     {
-        const Point p{-2.28, 0.71*sign, 0.32};
-        m.rod(p,p-Forward*1.36,0.132,0x1368ff,9,0);
-        m.rod(p,p-Forward*0.89,0.148,Aqua,9,0);
-        m.rod(p,p-Forward*0.52,0.153,White,9,0);
+        Point p = pipes[model];
+        p.y = sign*(p.y+pipe*0.151);
+        p.x += pipe*0.022;
+        for (int i = 0; i < 3; ++i)
+        {
+            const Point edge = (Right*std::cos(Tau*i/6) + Up*std::sin(Tau*i/6))*(model ? 0.097 : 0.149);
+            const Point tip = p - Forward*(i == 1 ? 0.26 : 0.72-0.16*pipe);
+            m.card(p+edge,tip+edge*1.45,tip-edge*1.45,p-edge,i == 1 ? 0xffbb79 : 0x72aaff,0.002,0.502,0.496,0.496);
+        }
+    }
+    return m;
+}
+
+Mesh wake(double axle, double side)
+{
+    Mesh m;
+    for (double sign : {-1.0,1.0})
+    {
+        const Point contact{axle-0.18,sign*side,0.01};
+        for (int i = 0; i < 3; ++i)
+        {
+            const Point from = contact-Forward*(i*0.84);
+            const Point to = from-Forward*(2.6+1.2*i)+Right*(sign*(0.42+i*0.28));
+            const Point spread = Right*(0.64+0.21*i);
+            m.card(from-spread*0.24,to-spread+Up*(1.26+i*0.26),to+spread+Up*(0.34+i*0.07),
+                   from+spread*0.24,White,0.502,0.002,0.496,0.496);
+            m.card(from+Up*0.32,to+Up*(1.52+0.23*i),to,from,White,0.502,0.002,0.496,0.496);
+        }
     }
     return m;
 }
@@ -80,7 +126,7 @@ Mesh jets()
 Frame carFrame(const Track& track, double distance, double offset, double yaw)
 {
     Frame f = track.frame(distance);
-    f.center = f.at(0, offset, 0.035);
+    f.center = f.at(0, offset, 0.016);
     return f.turned(yaw);
 }
 
@@ -90,20 +136,20 @@ View camera(const Track& track, const Car& car, int style, bool split, bool moti
     const double yaw = car.visualYaw() * (style == 2 ? 0.55 : 0.25);
     const Frame pose = carFrame(track, car.distance, car.offset, yaw);
     const double extra = split && style != 2 ? 1 : 0;
-    const double height = std::array{3.13, 4.97, 1.55}[style] + 0.65*extra;
-    const double rear = std::array{6.93, 8.99, -0.83}[style] + 1.07*extra;
-    const double look = style == 2 ? 15 : 7.2;
+    const double height = std::array{2.46, 4.97, 1.55}[style] + 0.57*extra;
+    const double rear = std::array{6.92, 8.99, -0.83}[style] + 1.52*extra;
+    const double look = std::array{8.4, 7.2, 15.0}[style];
     const double speed = std::min(car.speed/74.0, 1.18);
     Point eye = pose.at(-rear, 0, height);
     Point up = pivot.up;
-    double fov = std::array{56.5,54.0,68.0}[style] + (split ? 9.0 : 0.0);
+    double fov = std::array{51.5,54.0,68.0}[style] + (split ? 9.0 : 0.0);
     if (motion)
     {
         fov += speed*7 + (car.boosting ? 5 : 0);
         up = (up + pose.right*(car.steer * speed * 0.024)).unit();
         if (car.impact > 0.26) eye.z += std::sin(car.impact*114)*(car.impact-0.26)*0.53;
     }
-    const Point target = track.frame(car.distance+look).at(0, car.offset*0.95, 0.59);
+    const Point target = track.frame(car.distance+look).at(0, car.offset*0.95, style == 0 ? 0.43-0.43*extra : 0.59);
     return {eye, target + pivot.right*(yaw*look), up, fov};
 }
 
@@ -115,20 +161,23 @@ View showroom(const Frame& pose, double time, bool garage)
     return {eye, aim - Up.cross(aim-eye).unit()*1.88, Up, 36.0};
 }
 
-View introduction(const Track& track, const Car& car, double elapsed)
+View introduction(const Track& track, const Car& car, double elapsed, bool split)
 {
     const auto f = carFrame(track, car.distance, car.offset, 0);
     const double side = car.slot % 2 ? -1.0 : 1.0;
+    const double wide = split ? 15 : 0;
     if (elapsed < 2)
         return {track.frame(-62 + elapsed*11).at(0,-10 + 6*elapsed,16 - 4*elapsed),
-                track.frame(-3).center, Up, 43.0};
+                track.frame(-3).center, Up, 43.0+wide};
     if (elapsed < 4)
     {
         const double a = (elapsed-2)*0.43 + 0.23;
-        return {f.at(4.9*std::cos(a),side*4.9*std::sin(a),0.61 + a*0.55),f.at(0.5,0,0.75),Up,33};
+        return {f.at(4.9*std::cos(a),side*4.9*std::sin(a),0.61 + a*0.55),f.at(0.5,0,0.75),Up,33+wide};
     }
-    const double t = (elapsed-4)*0.5;
-    return {f.at(-4.6 - t*2.33,side*(1-t)*2.8,1.09 + t*2.04),f.at(t*7.2,0,0.72),Up,39 + 17*t};
+    const double t = (elapsed-4)/(IntroDuration-4);
+    const auto chase = camera(track,car,0,split,false);
+    return {f.at(-4.6,side*2.8,1.09).lerp(chase.position,t),f.at(0,0,0.72).lerp(chase.target,t),
+            Up.lerp(chase.up,t).unit(),std::lerp(39+wide,chase.verticalFov,t)};
 }
 
 View broadcast(const Track& track, const Car& car, double elapsed)

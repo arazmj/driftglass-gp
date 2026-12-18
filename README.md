@@ -2,9 +2,9 @@
 
 An original arcade racer targeting **Linux x86_64, macOS Apple Silicon and Windows x64**. This is the Unreal C++ project, not a binary release. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions.
 
-![Pulse, Vela and Kestrel in the studio](docs/Driftglass-Lineup.jpg)
+![Glasswater Key from the chase camera in Driftglass GP](docs/Glasswater-Key.jpg)
 
-*Offline Blender render of the authored car models in this branch. Not an Unreal screenshot.*
+*In-game capture from the packaged Unreal build on Apple Silicon. [Saffron Ridge at sunset](docs/Saffron-Ridge.jpg) · [Ion Harbor in the rain](docs/Ion-Harbor.jpg) · [Two-player race](docs/Split-Screen.jpg)*
 
 **Build status:** The macOS arm64 Development package was built locally with UE 5.9.0 and Xcode 27.3. The extracted game completed a timed lap on Metal. Native Linux and Windows packages remain unverified. [Hosted checks](https://github.com/arazmj/driftglass-gp/actions/workflows/portable.yml) exercise shared C++ and packaging tests on three operating systems, not Unreal. The separate [native game jobs](https://github.com/arazmj/driftglass-gp/actions/workflows/native.yml) require provisioned Unreal machines.
 
@@ -19,9 +19,13 @@ An original arcade racer targeting **Linux x86_64, macOS Apple Silicon and Windo
 
 Glasswater Key crosses a suspension bridge above the marina. Saffron Ridge climbs through mesas and solar stations. Ion Harbor winds between towers and neon tunnels. All three carry over the original centerlines, six timed sectors, charge pads and music: **Saltlight**, **Mirage Run** and **Tidal Circuit**.
 
-The Vela, Kestrel and Pulse are [authored meshes](Content/Models), not box cars assembled at runtime. The loader preserves their normals, material groups and four wheel pivots. The renderer uses Unreal procedural mesh sections, clear-coat paint, smoked glazing, metal, emissive light clusters, moving headlamps, shadowed sunlight, sky capture, screen-space reflections and fog. Choose **Clear**, **Rain** or **Mist**; rain changes road roughness and puddle coverage, darkens the sky and adds spray to the view. Weather is visual and doesn't change lap physics.
+The Vela, Kestrel and Pulse are [original models](Content/Models) ([offline Blender lineup](docs/Driftglass-Lineup.jpg)). The loader shares vertices within a surface without welding hard edges, paint seams or wheel pivots. The cars use clear-coat paint, tinted reflective glass, model-specific plates and exhausts, tyre contact shadows, brake lights and moving headlamps. The lower chase camera follows the car between simulation ticks. Each split-screen camera frames its own driver.
 
-The [surface artwork](Art/Surfaces) includes 2048×2048 tarmac masks and aggregate normals, plus 1024×1024 water normals. The road's UVs and tangents follow the spline. Tarmac red controls aggregate brightness, green modulates dry roughness and blue controls wet coverage. Puddles smooth the normal map as well as lowering roughness, so reflections don't break up like dry asphalt. Three 4096×2048 sRGB sky panoramas wrap an inward-facing sphere. The sun or moon aligns with each course's directional light. Rain and mist mute the sky and soften the bright disc.
+Choose **Clear**, **Rain** or **Mist**. Rain beads on the body and glass, pools on the asphalt and produces tyre spray. Wet surfaces reflect nearby objects using screen-space reflections; the sky capture and panoramic glass reflections supply distant detail. Weather does not change lap physics. No hardware ray tracing or baked lightmaps are required.
+
+**Settings → 3D resolution** controls the scene separately from the native-resolution HUD. Auto renders the single-player scene at full resolution up to the pixel count of 1920×1080, then scales with display size. In split screen, Auto caps the combined scene at the equivalent of 870p. Native 100% favors detail; Fast 50% renders at half width and height. The choice persists across launches.
+
+The [original texture maps](Art/Surfaces) use two scales of road detail. The full-width RoadWear tile stores rubber and repairs, water coverage and polish in RGB. Tarmac and Aggregate add fine grain and normals along the spline. Puddles flatten those normals and reduce roughness. Strata supplies layered stone relief, Frond uses alpha cutouts, Circuit carries the track signs and plates, Glazing lights the harbor windows, and Veil contains the effects masks. Beads stores droplet slopes and coverage. The three 4096×2048 panoramas share the sun or moon bearing with the directional light.
 
 Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. [Controls and LAN play](PLAYING.txt)
 
@@ -69,11 +73,11 @@ python tools/build.py --check
 python tools/build.py
 ```
 
-`--check` verifies local prerequisites only. `--prepare-only` builds `DriftglassGPEditor`, stages the original surface maps, converts the music to PCM, and launches Unreal Editor on the built-in Entry map. The [editor script](tools/prepare_editor.py) creates and saves `/Game/Generated/StartLine` with two PlayerStarts, seven material graphs, six textures and three looping SoundWaves. These engine-serialized files are generated locally rather than fabricated or checked in. **Run preparation before opening `DriftglassGP.uproject` for the first time.** Start a single standalone game; use the game's Split screen or LAN menu, not multiple PIE clients.
+`--check` verifies local prerequisites only. `--prepare-only` builds `DriftglassGPEditor`, stages the original surface maps, converts the music to PCM, and launches Unreal Editor on the built-in Entry map. The [editor script](tools/prepare_editor.py) creates and saves `/Game/Generated/StartLine` with two PlayerStarts, the material graphs and textures in the [asset manifest](tools/assets.py) and three looping SoundWaves. These engine-serialized files are generated locally rather than fabricated or checked in. **Run preparation before opening `DriftglassGP.uproject` for the first time.** Start a single standalone game; use the game's Split screen or LAN menu, not multiple PIE clients.
 
 The [build tool](tools/build.py) invokes `RunUAT BuildCookRun` with the project, target, architecture, StartLine map and `-build -cook -stage -pak -iostore -package -archive -nodebuginfo`. It verifies the launcher, native executable (ELF x86_64, arm64 Mach-O or PE32+ x64), executable permissions and cooked PAK/IoStore data. It rejects source, editor programs and non-portable links. Mac builds enable Retina rendering, include a LAN purpose string and are ad-hoc signed, not notarized. Windows builds are unsigned.
 
-The script **extracts the archive and starts that copy** with `-DGPTestRace`. It verifies the packaged instructions, license and third-party notices. On Mac it strips local debug symbols before signing and rejects embedded checkout or home paths in the extracted files. Only a clean exit and a fresh lap finish marker in `Saved/Driftglass/packaged-lap.log` allow the archive and its `.sha256` sidecar into `.build/`. The diagnostic drives one lap using the game simulation with sound disabled; it does not replace a visual or multiplayer playtest.
+The script **extracts the archive and starts that copy** with `-DGPTestRace`. It verifies the packaged instructions, license and third-party notices. On Mac it strips local debug symbols before signing and rejects embedded checkout or home paths in the extracted files. Only a clean exit and a fresh lap finish marker in `Saved/Driftglass/packaged-lap.log` allow the archive and its `.sha256` sidecar into `.build/`. The diagnostic drives one lap with sound disabled and a separate user directory. On Mac, preparation and the lap render offscreen with Metal. This does not replace an interactive or multiplayer playtest.
 
 | Archive in `.build/` | After verifying the checksum and extracting the entire archive |
 | --- | --- |

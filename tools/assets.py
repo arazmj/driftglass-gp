@@ -12,7 +12,11 @@ SONGS = (("glasswater", "Saltlight", 120), ("saffron", "MirageRun", 320/3), ("io
 SURFACES = {
     "Tarmac": (2048, 2048), "Aggregate": (2048, 2048), "Ripples": (1024, 1024),
     "SkyKey": (4096, 2048), "SkyRidge": (4096, 2048), "SkyHarbor": (4096, 2048),
+    "RoadWear": (2048, 2048), "Strata": (1024, 1024), "Frond": (1024, 512),
+    "Circuit": (2048, 1024), "Glazing": (1024, 1024), "Veil": (1024, 1024), "Beads": (1024, 1024),
 }
+MATERIALS = ("Solid", "Paint", "Glass", "Asphalt", "Water", "Sky", "Ghost",
+             "Structure", "Rock", "Canopy", "Panel", "Facade", "Particles", "Trim")
 
 
 def textures(destination):
@@ -24,6 +28,8 @@ def textures(destination):
                 or header[16:24] != struct.pack(">II", *size)
                 or header[25:26] not in (b"\x02", b"\x06")):
             raise RuntimeError(f"Expected a {size[0]}x{size[1]} RGB surface: {source.name}")
+        if name == "Frond" and header[25] != 6:
+            raise RuntimeError("Frond.png requires an alpha channel for leaf cutouts")
         shutil.copyfile(source, destination / source.name)
 
 
@@ -39,7 +45,7 @@ def prepare():
                     or abs(sample.getnframes() / 48000 - duration) > 0.05):
                 raise RuntimeError(f"Unexpected PCM format or length for {name}")
     textures(OUTPUT)
-    print(f"Prepared three stereo masters, three surface maps and three panoramas in {OUTPUT}")
+    print(f"Prepared three stereo masters and {len(SURFACES)} textures in {OUTPUT}")
 
 
 if __name__ == "__main__":

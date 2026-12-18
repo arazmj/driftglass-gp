@@ -10,6 +10,7 @@
 #include "Fonts/FontMeasure.h"
 #include "Fonts/SlateFontInfo.h"
 #include "GameFramework/PlayerController.h"
+#include "GlobalRenderResources.h"
 #include "Kismet/GameplayStatics.h"
 #include <algorithm>
 
@@ -45,7 +46,7 @@ const TCHAR* Caption(Button Item)
         TEXT("Garage"),TEXT("Settings"),TEXT("Controls"),TEXT("Quit game"),
         TEXT("Start race"),TEXT("Circuit"),TEXT("Laps"),TEXT("Rivals"),TEXT("Weather"),
         TEXT("Car"),TEXT("Paint"),TEXT("P2 car"),TEXT("P2 paint"),TEXT("Callsign"),
-        TEXT("Music"),TEXT("Sound FX"),TEXT("Auto throttle"),TEXT("Camera"),TEXT("Motion FX"),TEXT("Fullscreen"),
+        TEXT("Music"),TEXT("Sound FX"),TEXT("Auto throttle"),TEXT("Camera"),TEXT("Motion FX"),TEXT("Fullscreen"),TEXT("3D resolution"),
         TEXT("Host a race"),TEXT("Join by IP"),TEXT("Host IP"),TEXT("Start race"),
         TEXT("Leave session"),TEXT("Resume"),TEXT("Race again"),TEXT("Back to lobby"),
         TEXT("Watch replay"),TEXT("Race setup"),TEXT("Main menu"),TEXT("Back")
@@ -213,11 +214,20 @@ struct FOverlay
                     TEXT("Two local drivers. Six computer rivals."),
                     TEXT("Host or join a private race for 2 to 8 drivers."),
                     TEXT("Tune your look, driving style and callsign."),
-                    TEXT("Sound, auto throttle, motion and display."),
+                    TEXT("Sound, auto throttle, camera and graphics."),
                     TEXT("Keyboard, gamepad and racing techniques."),
                     TEXT("Close Driftglass GP.")
                 };
                 Label(Hints[Game.Cursor],67,726,20,Muted,525);
+            }
+            if (Page == Panel::Settings && Game.Rows[Game.Cursor] == Button::Resolution)
+            {
+                constexpr const TCHAR* Hints[]{
+                    TEXT("Adjusts detail to the size of your display."),
+                    TEXT("Sharpest image. May reduce frame rate."),
+                    TEXT("Faster rendering. Menus stay full resolution.")
+                };
+                Label(Hints[Game.Prefs.Resolution],67,726,20,Muted,525);
             }
             if (Page == Panel::Setup)
             {
@@ -347,21 +357,27 @@ struct FOverlay
     {
         if (Game.Options.weather != 1) return;
         const double Time = Game.Seconds;
-        for (int I = 0; I < (Game.Split() ? 104 : 208); ++I)
+        const int32 Count = Game.Split() ? 128 : 256;
+        TArray<FCanvasUVTri> Drops;
+        Drops.Reserve(Count);
+        for (int32 I = 0; I < Count; ++I)
         {
             const double Phase = std::fmod(I*0.61803,1.0);
-            const double T = std::fmod(Time*(0.84+Phase*1.75)+I*0.451,1.0);
-            const float X = static_cast<float>(std::fmod(I*719.36 + (1-T)*99.0,double(W)));
-            const float Y = static_cast<float>(T*864-26);
-            const float Drift = static_cast<float>((X-W*0.5)*Speed*0.00036);
-            Line(X,Y,X-2+Drift,Y+static_cast<float>(8+Phase*16),0xceedff,1.16f,0.28f);
+            const double T = std::fmod(Time*(0.76+Phase*1.34)+I*0.451,1.0);
+            const double X = std::fmod(I*719.36 + (1-T)*59.0,double(W));
+            const double Y = T*876-33;
+            const double Drift = (X-W*0.5)*Speed*0.00031-1.65;
+            const double Width = 0.41+0.78*Phase;
+            auto& Drop = Drops.AddDefaulted_GetRef();
+            Drop.V0_Pos = FVector2D((X-Width)*SX,Y*SY);
+            Drop.V1_Pos = FVector2D((X+Width)*SX,Y*SY);
+            Drop.V2_Pos = FVector2D((X+Drift)*SX,(Y+8+Phase*21)*SY);
+            Drop.V0_Color = Drop.V1_Color = Color(0xc3deee,static_cast<float>(0.06+0.16*Phase));
+            Drop.V2_Color = Color(0xc3deee,0);
         }
-        for (int I = 0; I < 29; ++I)
-        {
-            const float X = static_cast<float>(std::fmod(223.4*I,W));
-            const float Y = static_cast<float>(std::fmod(Time*(24+I%7)+I*257.2,810));
-            if (X < 0.21*W || X > 0.79*W) Line(X,Y,X-1,Y+6,0xebffff,3.2f,0.24f);
-        }
+        FCanvasTriangleItem Rain(Drops,GWhiteTexture);
+        Rain.BlendMode = SE_BLEND_Translucent;
+        Output.DrawItem(Rain);
     }
     void Nameplates(const dg::Race& Race, const dg::Car& Player)
     {
@@ -444,10 +460,10 @@ struct FOverlay
         if (Race.clock < 0.75)
         {
             const bool Go = Race.clock >= 0;
-            Rect(W*0.5f-79,164,158,106,Go ? Accent : Dark,0.94f);
+            Rect(W*0.5f-79,221,158,106,Go ? Accent : Dark,0.94f);
             Label(Go ? FString(TEXT("GO")) : FString::FromInt(FMath::Min(3,FMath::CeilToInt32(-Race.clock))),
-                  W*0.5f,216,83,Go ? Dark : Ice,126,true);
-            if (!Go) Tag(W*0.5f-221,302,442,Driver ? TEXT("ARROWS   /   , DRIFT   /   . BOOST") :
+                  W*0.5f,273,83,Go ? Dark : Ice,126,true);
+            if (!Go) Tag(W*0.5f-221,346,442,Driver ? TEXT("ARROWS   /   , DRIFT   /   . BOOST") :
                          TEXT("WASD   /   SPACE DRIFT   /   SHIFT BOOST"),Ice);
         }
         else if (Car.finish) Tag(W*0.5f-169,327,338,TEXT("FINISH    ")+Timecode(Car.finish),Accent);

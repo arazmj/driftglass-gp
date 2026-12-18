@@ -57,8 +57,19 @@ class Packaging(unittest.TestCase):
         with tempfile.TemporaryDirectory() as work:
             output = Path(work)
             assets.textures(output)
-            for name in ("Tarmac.png", "Aggregate.png", "Ripples.png", "SkyKey.png", "SkyRidge.png", "SkyHarbor.png"):
-                self.assertEqual((output / name).read_bytes(), (root / "Art/Surfaces" / name).read_bytes())
+            for source in (root / "Art/Surfaces").glob("*.png"):
+                self.assertEqual((output / source.name).read_bytes(), source.read_bytes())
+
+    def test_leaf_mask_cannot_be_flattened(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(assets, "ROOT", Path(work)):
+            source = Path(work) / "Art/Surfaces"
+            source.mkdir(parents=True)
+            header = bytearray((root / "Art/Surfaces/Frond.png").read_bytes()[:26])
+            header[25] = 2  # RGB without the alpha cutout
+            (source / "Frond.png").write_bytes(header)
+            with (patch.object(assets, "SURFACES", {"Frond": assets.SURFACES["Frond"]}),
+                  self.assertRaisesRegex(RuntimeError, "alpha channel")):
+                assets.textures(Path(work))
 
     def test_missing_engine_or_incompatible_version_stops(self):
         with tempfile.TemporaryDirectory() as work:

@@ -24,17 +24,28 @@ struct Vertex
 struct Mesh
 {
     std::vector<Vertex> vertices;
+    std::vector<int> indices;
     void tri(Point a, Point b, Point c, RGB color);
     void quad(Point a, Point b, Point c, Point d, RGB color);
+    void patch(Vertex a, Vertex b, Vertex c, Vertex d);
+    void card(Point a, Point b, Point c, Point d, RGB color, double u, double v, double width, double height);
     void fade(Point a, Point b, Point c, Point d, RGB first, RGB last);
     void box(Point center, Point size, RGB color, Frame basis = {});
     void rod(Point start, Point end, double radius, RGB color, int sides = 6, double endRadius = -1);
 };
 
+struct Fixture
+{
+    Point position;
+    RGB color;
+};
+
 struct Landscape
 {
-    Mesh horizon, water, asphalt, signs;
+    Mesh horizon, water, asphalt, signs, panels, stone, leaves, buildings, fence;
+    std::array<Mesh, 3> signals;
     std::vector<Mesh> sections;
+    std::vector<Fixture> lights;
 };
 
 struct Landmark
@@ -46,7 +57,9 @@ struct Landmark
 
 Mesh skyDome(const Track& track, int weather);
 Landscape buildTrack(const Track& track, int weather, const std::vector<Landmark>& props);
-Mesh jets();
+Mesh plate(int model);
+Mesh jets(int model);
+Mesh wake(double axle, double side);
 Frame carFrame(const Track& track, double distance, double offset, double yaw);
 
 struct View
@@ -57,6 +70,6 @@ struct View
 
 View camera(const Track& track, const Car& car, int style, bool split, bool motion);
 View showroom(const Frame& pose, double time, bool garage);
-View introduction(const Track& track, const Car& car, double elapsed);
+View introduction(const Track& track, const Car& car, double elapsed, bool split = false);
 View broadcast(const Track& track, const Car& car, double elapsed);
 }

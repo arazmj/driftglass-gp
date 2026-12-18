@@ -13,6 +13,7 @@
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 #include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
 #include "HAL/PlatformMisc.h"
 #include <algorithm>
 
@@ -23,6 +24,7 @@ ADriftViewPawn::ADriftViewPawn()
     Lens = CreateDefaultSubobject<UCameraComponent>(TEXT("DriveCamera"));
     SetRootComponent(Lens);
     Lens->SetConstraintAspectRatio(false);
+    Lens->bOverrideAspectRatioAxisConstraint = true;
     Lens->SetAspectRatioAxisConstraint(AspectRatio_MaintainXFOV);
     Lens->bUsePawnControlRotation = false;
     SetActorEnableCollision(false);
@@ -86,6 +88,7 @@ void FDriverPrefs::Config(bool Write)
     Option(TEXT("Effects"),Effects,10);
     Option(TEXT("AutoThrottle"),Automatic,1);
     Option(TEXT("Motion"),Motion,1);
+    Option(TEXT("Resolution"),Resolution,2);
     if (Write)
     {
         GConfig->SetString(Key,TEXT("Callsign"),UTF8_TO_TCHAR(Driver.name.c_str()),GGameUserSettingsIni);
@@ -100,6 +103,17 @@ void FDriverPrefs::Config(bool Write)
             if (!Driver.valid()) Driver.name = "Racer";
         }
     }
+}
+
+void FDriverPrefs::ApplyResolution(bool Split) const
+{
+    // Zero selects UE's display-size curve. The split budget applies to the
+    // combined 3D views, never to the HUD or the explicit native option.
+    constexpr float Scale[]{0,100,50};
+    auto* Percentage = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+    auto* Budget = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage.MaxResolution"));
+    if (ensure(Percentage)) Percentage->Set(Scale[Resolution],ECVF_SetByGameSetting);
+    if (ensure(Budget)) Budget->Set(Split && Resolution == 0 ? 870.0f : 0.0f,ECVF_SetByGameSetting);
 }
 
 void FDriftSession::Start()
@@ -122,6 +136,7 @@ void FDriftSession::Start()
         return;
     }
     Prefs.Config(false);
+    Prefs.ApplyResolution();
     for (int32 I = 0; I < dg::CourseCount; ++I)
     {
         const FString Path = RecordPath(I);
@@ -141,6 +156,7 @@ void FDriftSession::Start()
 
 void FDriftSession::Shutdown()
 {
+    if (SecondPlayer) Prefs.ApplyResolution();
     Disconnect();
     Scene.Release();
 }
@@ -178,13 +194,16 @@ void FDriftSession::PreviewCar()
     Showroom[0].distance = -24;
     Showroom[0].offset = 0.35;
     Scene.SetCars(Showroom);
-    Scene.Move(Showroom,Preview,0,0);
+    Scene.Move(Showroom,Preview,0,0,false);
 }
 
 void FDriftSession::SoloView()
 {
-    if (SecondPlayer) UGameplayStatics::RemovePlayer(SecondPlayer,true);
+    if (!SecondPlayer) return;
+    UGameplayStatics::RemovePlayer(SecondPlayer,true);
     SecondPlayer = nullptr;
+    Prefs.ApplyResolution();
+    Scene.SplitBudget(false);
 }
 
 void FDriftSession::LocalStart()
@@ -224,6 +243,11 @@ void FDriftSession::Grid(const dg::Race& Race)
     Cue = -1;
     Showroom.clear();
     Scene.SetTrack(Race.track, Race.setup.weather);
+    if (Split())
+    {
+        Prefs.ApplyResolution(true);
+        Scene.SplitBudget(true);
+    }
     Scene.SetCars(Race.cars);
     Open(EGridPage::Race);
 }
@@ -309,7 +333,8 @@ void FDriftSession::Render(float Dt)
     const bool Watching = Page == EGridPage::Replay;
     const bool Live = Page == EGridPage::Race || (Page == EGridPage::Pause && Socket);
     const bool Still = Page == EGridPage::Pause && !Socket;
-    const double Predict = Live && Socket && !Net.hosting ? std::min(0.115, Net.age()) : 0.0;
+    // Advance just the visuals between fixed ticks, using the same instant for cars and camera.
+    const double Predict = Live ? (Socket && !Net.hosting ? std::min(0.115, Net.age()) : Accumulator) : 0.0;
     dg::Sound Mix;
     Mix.effects = Prefs.Effects/10.0;
     Mix.music = Prefs.Music/10.0;
@@ -321,10 +346,10 @@ void FDriftSession::Render(float Dt)
         const auto& Primary = Cars[Watching ? Follow : Seat(0)];
         const float Animation = Still || Page == EGridPage::Results || (Watching && ReplayPaused)
             ? 0.0f : Dt*(Watching ? static_cast<float>(PlaybackRate) : 1.0f);
-        Scene.Move(Cars,Race->track,Animation,Predict);
+        Scene.Move(Cars,Race->track,Animation,Predict,Prefs.Motion != 0);
         if (Mode == dg::Mode::Trial && Ghost.best > 0)
         {
-            const double Time = Race->clock - Primary.lapStart;
+            const double Time = Race->clock + Predict - Primary.lapStart;
             const auto P = Ghost.sample(Time);
             const bool Show = !Watching && Time > 0 && Time < Ghost.best &&
                               std::abs(P.distance - Race->track.wrap(Primary.distance)) > 3.0;
@@ -338,9 +363,13 @@ void FDriftSession::Render(float Dt)
             Mix.boost |= State.boosting;
             Mix.sliding |= State.drift > 0;
         }
-        const int32 Count = FMath::Clamp(FMath::CeilToInt32(-Race->clock),0,4);
-        if (Live && Count < 4 && Cue != Count) Scene.Synth.beep(Count ? 440.0 : 880.0,8);
-        Cue = Count;
+        const int32 Count = Race->clock >= 2.5 ? 4 : FMath::Clamp(FMath::CeilToInt32(-Race->clock),0,4);
+        if (Cue != Count)
+        {
+            Scene.StartLights(Count);
+            if (Live && Count < 4) Scene.Synth.beep(Count ? 440.0 : 880.0,8);
+            Cue = Count;
+        }
     }
     Scene.Sound(Mix,Mix.menu ? -1 : Options.course,Still || (Watching && ReplayPaused));
     for (int32 I = 0; I < (Split() ? 2 : 1); ++I)
@@ -349,6 +378,7 @@ void FDriftSession::Render(float Dt)
         auto* Pawn = PC ? Cast<ADriftViewPawn>(PC->GetPawn()) : nullptr;
         if (!Pawn) continue;
         dg::View View;
+        int32 ChaseSlot = -1;
         if (!Race)
         {
             const auto F = dg::carFrame(Preview,-24,0.35,0);
@@ -361,9 +391,13 @@ void FDriftSession::Render(float Dt)
             Car.distance += Predict*Car.speed*std::cos(Car.angle);
             Car.offset += Predict*Car.speed*std::sin(Car.angle);
             if (Race->intro > 0 && !SkipIntro)
-                View = dg::introduction(Race->track,Car,dg::IntroDuration-Race->intro);
-            else View = dg::camera(Race->track,Car,Prefs.Camera[I],Split(),Prefs.Motion != 0);
+                View = dg::introduction(Race->track,Car,dg::IntroDuration-Race->intro,Split());
+            else
+            {
+                View = dg::camera(Race->track,Car,Prefs.Camera[I],Split(),Prefs.Motion != 0);
+                if (Prefs.Camera[I] == 0) ChaseSlot = Seat(I);
+            }
         }
-        Scene.Camera(*Pawn,View,Split(),Prefs.Motion != 0,PageTime < 0.06 || Watching ? 0.0f : Dt);
+        Scene.Camera(*Pawn,View,Split(),Prefs.Motion != 0,PageTime < 0.06 || Watching ? 0.0f : Dt,ChaseSlot);
     }
 }

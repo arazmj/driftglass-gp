@@ -57,6 +57,9 @@ void extend(Point& low, Point& high, Point p)
 
 bool Model::load(std::string_view source, bool car, std::string& error)
 {
+    // Reuse adjacent OBJ corners, never welding a hard edge or a material seam.
+    struct Corner { Mesh* mesh; std::size_t normal; RGB color; int index; };
+    std::vector<Corner> previous;
     std::vector<Point> positions, normals;
     Model model;
     std::size_t part = 0;
@@ -81,7 +84,11 @@ bool Model::load(std::string_view source, bool car, std::string& error)
         {
             Point p;
             if (!(row >> p.x >> p.y >> p.z) || !std::isfinite(p.length())) return fail("invalid vector");
-            if (cmd == "v") positions.push_back(p*0.01);
+            if (cmd == "v")
+            {
+                positions.push_back(p*0.01);
+                previous.push_back({});
+            }
             else
             {
                 if (p.length() < 1e-5) return fail("zero normal");
@@ -102,7 +109,7 @@ bool Model::load(std::string_view source, bool car, std::string& error)
         }
         else if (cmd == "f")
         {
-            auto& vertices = model.parts[part].surfaces[finish].vertices;
+            auto& mesh = model.parts[part].surfaces[finish];
             for (int i = 0; i < 3; ++i)
             {
                 if (!(row >> name)) return fail("missing triangle vertex");
@@ -112,7 +119,13 @@ bool Model::load(std::string_view source, bool car, std::string& error)
                 if (first == last || !indexOf(ref.substr(0,first),positions.size(),p)
                     || !indexOf(ref.substr(last+1),normals.size(),n))
                     return fail("expected v//vn or v/vt/vn");
-                vertices.push_back({positions[p],color,normals[n]});
+                auto& corner = previous[p];
+                if (corner.mesh != &mesh || corner.normal != n || corner.color != color)
+                {
+                    corner = {&mesh,n,color,static_cast<int>(mesh.vertices.size())};
+                    mesh.vertices.push_back({positions[p],color,normals[n]});
+                }
+                mesh.indices.push_back(corner.index);
             }
             if (row >> name && name.front() != '#') return fail("triangulate faces first");
         }
@@ -138,6 +151,19 @@ bool Model::load(std::string_view source, bool car, std::string& error)
     *this = std::move(model);
     error.clear();
     return true;
+}
+
+Mesh Model::contactPatch() const
+{
+    Mesh result;
+    auto contact = [&](Point p, double length, double width) {
+        const Point x = Forward*length, y = Right*width;
+        p.z = 0.012;
+        result.card(p-x-y,p+x-y,p+x+y,p-x+y,0x030508,0.002,0.002,0.496,0.496);
+    };
+    contact((low+high)*0.5,(high.x-low.x)*0.62,(high.y-low.y)*0.65);
+    for (int i = 1; i <= 4; ++i) contact(parts[i].pivot,0.52,0.33);
+    return result;
 }
 
 std::vector<Landmark> placeProps(const Track& track, const Model& local, const Model& stand)

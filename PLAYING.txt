@@ -15,6 +15,12 @@ Garage sets your callsign, car and paint. Change the second car on the
 split-screen setup page. Settings includes Auto throttle, Motion FX,
 camera, display and sound. Use F11 for fullscreen.
 
+Settings > 3D resolution controls the race and garage, not the HUD.
+Auto renders at full detail up to 1080p in single player, then balances
+detail against screen size. It uses a lower limit for split screen.
+Native 100% draws the scene at the window's full pixel resolution.
+Fast 50% reduces each dimension by half to help slower GPUs.
+
                       Driver 1        Driver 2        Gamepad
 Steer                 A / D           Left / Right    Left stick
 Accelerate / brake    W / S           Up / Down       RT / LT
@@ -30,7 +36,8 @@ or turn on Auto throttle. Keyboard navigation is shared.
 
 Enter, Space or A skips the opening. LAN guests can dismiss their own
 intro without changing the host's countdown. Reduced Motion FX skips
-the local intro and disables dynamic FOV, camera roll and rain streaks.
+the local intro and disables dynamic FOV, camera roll, motion blur,
+tyre spray and rain streaks.
 
 Hold drift while steering at speed for at least half a second, then
 release for a burst. Draft behind a rival to recharge. Drive over cyan

@@ -53,7 +53,8 @@ void FDriftSession::Open(EGridPage Next, int32 Focus)
             break;
         case PageId::Garage: Rows = {Action::Car,Action::Paint,Action::Name,Action::Back}; break;
         case PageId::Settings:
-            Rows = {Action::Music,Action::Effects,Action::Automatic,Action::View,Action::Motion,Action::Fullscreen,Action::Back};
+            Rows = {Action::Music,Action::Effects,Action::Automatic,Action::View,Action::Motion,
+                    Action::Fullscreen,Action::Resolution,Action::Back};
             break;
         case PageId::Guide: Rows.Add(Action::Back); break;
         case PageId::Lan: Rows = {Action::Host,Action::Join,Action::IP,Action::Name,Action::Back}; break;
@@ -91,6 +92,7 @@ void FDriftSession::Open(EGridPage Next, int32 Focus)
 FString FDriftSession::Value(EGridAction Item) const
 {
     constexpr const TCHAR* Cameras[] = {TEXT("Chase"),TEXT("High"),TEXT("Bonnet")};
+    constexpr const TCHAR* Quality[] = {TEXT("Auto"),TEXT("Native 100%"),TEXT("Fast 50%")};
     switch (Item)
     {
         case Action::Track: return UTF8_TO_TCHAR(dg::CourseNames[Options.course]);
@@ -103,6 +105,7 @@ FString FDriftSession::Value(EGridAction Item) const
         case Action::Automatic: return Prefs.Automatic ? TEXT("On") : TEXT("Off");
         case Action::Motion: return Prefs.Motion ? TEXT("Full") : TEXT("Reduced");
         case Action::Fullscreen: return Full() ? TEXT("On") : TEXT("Off");
+        case Action::Resolution: return Quality[Prefs.Resolution];
         case Action::Car: return UTF8_TO_TCHAR(dg::ModelNames[Prefs.Driver.model]);
         case Action::Paint: return UTF8_TO_TCHAR(dg::PaintNames[Prefs.Driver.paint]);
         case Action::Car2: return UTF8_TO_TCHAR(dg::ModelNames[Prefs.Second.model]);
@@ -172,6 +175,10 @@ void FDriftSession::Choose(int32 Direction)
         case Action::Automatic: Prefs.Automatic = !Prefs.Automatic; break;
         case Action::View: Prefs.Camera[0] = Cycle(Prefs.Camera[0],3,Step); break;
         case Action::Motion: Prefs.Motion = !Prefs.Motion; break;
+        case Action::Resolution:
+            Prefs.Resolution = Cycle(Prefs.Resolution,3,Step);
+            Prefs.ApplyResolution();
+            break;
         case Action::Fullscreen:
             GEngine->GetGameUserSettings()->SetFullscreenMode(Full() ? EWindowMode::Windowed : EWindowMode::WindowedFullscreen);
             GEngine->GetGameUserSettings()->ApplyResolutionSettings(false);
