@@ -179,7 +179,7 @@ The script **extracts the archive and starts that copy** with `-DGPTestRace`. It
 
 ## GitHub Actions
 
-The [Direct3D 11 workflow](.github/workflows/windows.yml) runs on standard `windows-2022` for relevant `unreal-engine` pushes or manual dispatch on that branch in a public repository. It uploads the playable ZIP and SHA-256 together, and the actual WARP captures as a **separate** frames artifact. It does not publish releases.
+The [Direct3D 11 workflow](.github/workflows/windows.yml) runs on standard `windows-2022` for relevant `unreal-engine` pushes or manual dispatch on that branch in a public repository. By default the game checks use only the bundled map. To test a download, choose **Run workflow** and enable **Download the London district and check offline reuse**. It uploads the playable ZIP and SHA-256 together, and the actual WARP captures as a **separate** frames artifact. It does not publish releases.
 
 The [Mac workflow](.github/workflows/intel.yml) uses GitHub-hosted `macos-15-intel` and `macos-15` runners in this public repository, with no Unreal installation. It builds and signs both apps on relevant `unreal-engine` pushes or manual dispatch, tests shared game code and each extracted app's CPU, map and loopback paths, and uploads the ZIP and SHA-256 sidecar as an artifact. This is not a GPU test or a GitHub release. Run the separate Metal check above on GPU hardware before distribution.
 

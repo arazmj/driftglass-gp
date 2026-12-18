@@ -396,6 +396,9 @@ struct Renderer::Impl
         }
         if (game.page==Page::World)
         {
+            // The RGB-only overlay normally preserves alpha from the 3D pass, which this page skips.
+            constexpr float opaque[] = {0,0,0,1};
+            ctx->ClearRenderTargetView(output.Get(),opaque);
             ctx->OMSetRenderTargets(1,output.GetAddressOf(),nullptr);
             ctx->RSSetState(raster.Get());
             ui.draw(game,width,height,{},nullptr);
@@ -500,6 +503,7 @@ struct Renderer::Impl
         for (int y = height/4; y < 3*height/4; y += 7)
             for (int x = width/4; x < 3*width/4; x += 7)
             {
+                require(pixels[y*pitch+x*4+3] == 255,"Transparent Direct3D frame");
                 unsigned green = pixels[y*pitch+x*4+1];
                 lo = std::min(lo,green);
                 hi = std::max(hi,green);
