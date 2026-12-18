@@ -38,8 +38,10 @@ jobs:
         run: |
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             $encoder = Join-Path $env:RUNNER_TEMP encoder
+            $requirements = Join-Path $env:RUNNER_TEMP encoder-requirements.txt
             'imageio-ffmpeg==0.6.0 --hash=sha256:02fa47c83703c37df6bfe4896aab339013f62bf02c5ebf2dce6da56af04ffc0a' |
-              python -m pip install --no-deps --only-binary=:all: --require-hashes --target $encoder -r -
+              Set-Content -Encoding ascii -Path $requirements
+            python -m pip install --no-deps --only-binary=:all: --require-hashes --target $encoder -r $requirements
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             $env:PYTHONPATH = $encoder
             $exe = python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'
