@@ -4,14 +4,12 @@
 #define powr pow
 #define TILE(tex, coords) tex.Sample(tiled, coords)
 #define SCENE(coords) scene.SampleLevel(linearSampler, coords, 0)
-#define DISCARD() discard
 #define BODY_Z o.model[2][3]
 static const float pi = 3.141592654f;
 float3 panorama(Texture2D<float4> sky, float3 dir, Frame frame, float lod)
 #else
 #define TILE(tex, coords) tex.sample(tiled, coords)
 #define SCENE(coords) scene.sample(linearSampler, coords)
-#define DISCARD() discard_fragment()
 #define BODY_Z o.model[3].z
 constant float pi = 3.141592654f;
 float3 panorama(texture2d<float> sky, float3 dir, constant Frame& frame, float lod)
@@ -100,17 +98,17 @@ float3 localLights(float3 p, float3 n, float3 reflection, constant Frame& f, flo
         result += f.bulb[i].rgb * intensity * (saturate(dot(n,l)) + 4.0 * glint);
     }
     if (!road) return result * 0.66;
-    for (uint i = 0; i < f.carCount; ++i)
+    for (uint j = 0; j < f.carCount; ++j)
     {
-        float2 delta = p.xy - f.car[i].xy;
-        float along = dot(delta, f.heading[i].xy);
-        float across = abs(dot(delta, float2(-f.heading[i].y,f.heading[i].x)));
-        float z = abs(p.z - f.car[i].z);
+        float2 delta = p.xy - f.car[j].xy;
+        float along = dot(delta, f.heading[j].xy);
+        float across = abs(dot(delta, float2(-f.heading[j].y,f.heading[j].x)));
+        float z = abs(p.z - f.car[j].z);
         float beams = smoothstep(1.6f,4.1f,along) * (1 - smoothstep(5.f,29.f,along));
         beams *= 1 - smoothstep(1.2f, 2.3 + max(0.f,along) * 0.38,across);
         float brake = saturate(1 - abs(along+2.63) * 0.48) * saturate(1 - across * 0.51);
         result += (float3(0.73,0.86,1.0) * beams * 0.68 +
-                   float3(1,0.034,0.016) * brake * (0.21 + f.car[i].w)) * saturate(1 - z * 0.5);
+                   float3(1,0.034,0.016) * brake * (0.21 + f.car[j].w)) * saturate(1 - z * 0.5);
     }
     return result;
 }
@@ -191,7 +189,11 @@ fragment half4 worldColor(Fragment frag [[stage_in]], constant Frame& f [[buffer
     else if (kind == Foliage)
     {
         float4 leaf = TILE(fronds,uv);
-        if (leaf.a < 0.40) DISCARD();
+#ifdef DGP_D3D11
+        clip(leaf.a - 0.4);
+#else
+        if (leaf.a < 0.40) discard_fragment();
+#endif
         color *= leaf.rgb;
         light = 0.3 + 0.85 * saturate(-dot(n,f.sun.xyz));
         rough = 0.78;
