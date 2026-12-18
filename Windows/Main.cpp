@@ -17,7 +17,7 @@ namespace gp
 {
 namespace
 {
-constexpr wchar_t title[] = L"Driftglass GP  /  Direct3D 11";
+constexpr wchar_t title[] = L"Driftglass GP  /  World Drive  /  Direct3D 11";
 constexpr DWORD windowed = WS_OVERLAPPEDWINDOW;
 using Clock = std::chrono::steady_clock;
 
@@ -33,8 +33,48 @@ class Window
     std::exception_ptr error;
     bool active = false;
 
+    void searchText(const wchar_t* value,int length)
+    {
+        char text[400];
+        int size=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,value,length,text,sizeof text,nullptr,nullptr);
+        if (size) game.world->text(game,world::latin({text,size_t(size)}));
+        else game.notify("Use a short city name or decimal latitude, longitude.");
+    }
+
+    void pasteLocation()
+    {
+        if (!OpenClipboard(handle)) { game.notify("Clipboard unavailable."); return; }
+        HANDLE clip=GetClipboardData(CF_UNICODETEXT);
+        wchar_t value[101]{};
+        int length=0;
+        if (clip)
+        {
+            auto data=static_cast<const wchar_t*>(GlobalLock(clip));
+            if (data)
+            {
+                size_t limit=std::min<size_t>(101,GlobalSize(clip)/sizeof(wchar_t));
+                length=int(wcsnlen(data,limit));
+                if (length<=100) std::copy_n(data,length,value);
+                GlobalUnlock(clip);
+            }
+        }
+        CloseClipboard();
+        if (length && length<=100) searchText(value,length);
+        else game.notify("Paste a short city name or latitude, longitude.");
+    }
+
     void key(UINT code, bool repeat)
     {
+        if (game.searching())
+        {
+            if (code==VK_BACK) game.key(Key::Delete);
+            else if (code==VK_UP) game.key(Key::Up);
+            else if (code==VK_DOWN) game.key(Key::Down);
+            else if (code==VK_ESCAPE && !repeat) game.key(Key::Back);
+            else if (code==VK_RETURN && !repeat) game.key(Key::Enter);
+            else if (code=='V' && !repeat && (GetKeyState(VK_CONTROL)&0x8000)) pasteLocation();
+            return;
+        }
         if (game.editing())
         {
             if (code == VK_BACK) game.key(Key::Delete);
@@ -59,6 +99,16 @@ class Window
             case 'R': game.key(Key::Recover); break;
             case VK_OEM_2: game.key(Key::Recover2); break;
         }
+    }
+
+    bool mapPoint(world::Pointer action,LPARAM data,bool screen=false)
+    {
+        if (game.page!=Page::World) return false;
+        POINT p{GET_X_LPARAM(data),GET_Y_LPARAM(data)};
+        RECT bounds{};
+        if ((screen && !ScreenToClient(handle,&p)) || !GetClientRect(handle,&bounds) ||
+            !bounds.right || !bounds.bottom) return false;
+        return game.world->pointer(game,action,p.x,p.y,bounds.right,bounds.bottom);
     }
 
     void point(LPARAM pos, bool click)
@@ -123,7 +173,12 @@ class Window
                 if (game.page == Page::Race && game.mode != dg::Mode::Lan) game.key(Key::Pause);
                 return 0;
             case WM_CHAR:
-                if (game.editing() && keycode >= 32 && keycode < 127) game.type(char(keycode));
+                if (game.searching() && keycode>=32 && keycode<0x10000)
+                {
+                    wchar_t ch=wchar_t(keycode);
+                    searchText(&ch,1);
+                }
+                else if (game.editing() && keycode>=32 && keycode<127) game.type(char(keycode));
                 return 0;
             case WM_KEYDOWN: key(UINT(keycode),data & (1L<<30)); return 0;
             case WM_KEYUP:
@@ -133,7 +188,20 @@ class Window
                 if (keycode != VK_RETURN) break;
                 if (!(data & (1L<<30))) game.toggleFullscreen = true;
                 return 0;
-            case WM_MOUSEMOVE: case WM_LBUTTONDOWN: point(data,msg == WM_LBUTTONDOWN); return 0;
+            case WM_LBUTTONDOWN:
+                if (mapPoint(world::Pointer::Down,data)) SetCapture(handle);
+                else point(data,true);
+                return 0;
+            case WM_MOUSEMOVE:
+                if (!(keycode&MK_LBUTTON) || !mapPoint(world::Pointer::Drag,data)) point(data,false);
+                return 0;
+            case WM_LBUTTONUP:
+                mapPoint(world::Pointer::Up,data);
+                if (GetCapture()==handle) ReleaseCapture();
+                return 0;
+            case WM_MOUSEWHEEL:
+                mapPoint(GET_WHEEL_DELTA_WPARAM(keycode)>0 ? world::Pointer::In : world::Pointer::Out,data,true);
+                return 0;
             case WM_RBUTTONDOWN: game.key(Key::Back); return 0;
         }
         return DefWindowProcW(handle,msg,keycode,data);
@@ -276,8 +344,31 @@ public:
         RECT area{};
         require(GetClientRect(handle,&area),"Cannot read the diagnostic window");
         const double scale = std::min(area.right/1440.,area.bottom/810.);
-        SendMessageW(handle,WM_LBUTTONDOWN,MK_LBUTTON,
-                     MAKELPARAM(int(scale*166),int(area.bottom/2-scale*190)));
+        auto click=[&](double x,double y) {
+            auto data=MAKELPARAM(int(scale*x),int(area.bottom/2+scale*(y-405)));
+            SendMessageW(handle,WM_LBUTTONDOWN,MK_LBUTTON,data);
+            SendMessageW(handle,WM_LBUTTONUP,0,data);
+        };
+        click(166,212);
+        require(game.page==Page::World,"Win32 World Drive menu click failed");
+        auto start=Clock::now();
+        while (game.world->job)
+        {
+            require(Clock::now()-start<std::chrono::seconds(60),"Win32 map did not load");
+            Sleep(10);
+            game.advance(dg::Step,{});
+        }
+        require(bool(game.world->route),"Win32 offline map missing");
+        renderer.present(game,handle);
+        click(185,274);
+        require(game.searching() && game.world->matches.size()==8,"Win32 city picker missing");
+        for (wchar_t ch:std::wstring(L"London")) SendMessageW(handle,WM_CHAR,ch,0);
+        require(!game.world->matches.empty() && game.world->matches.front().region=="ENG, GB" &&
+                !game.world->job,"Win32 city typing failed");
+        press(VK_ESCAPE);
+        press(VK_ESCAPE);
+        renderer.present(game,handle);
+        click(166,268);
         require(game.page == Page::Setup && game.mode == dg::Mode::Circuit,"Win32 mouse selection failed");
         press(VK_RETURN);
         press(VK_RETURN);
@@ -304,19 +395,24 @@ public:
     }
 };
 
-void diagnostics(const fs::path& root)
+void diagnostics(const fs::path& root,bool live)
 {
     auto frames = root / L"Frames", profile = root / L"Profile";
     require(fs::create_directories(root) && fs::create_directory(frames) && fs::create_directory(profile),
             "Select a new diagnostics directory");
     checkAudio();
     cpuChecks(profile,checkSong);
+    worldCpuChecks();
     puts("DGP WINDOWS CPU CHECK PASSED: x64, 7 models, 3 circuits, 3 stereo soundtracks");
     Renderer renderer(true);
     renderedLap("WINDOWS WARP",[&](const Game& game,int w,int h,const char* file) {
         renderer.offscreen(game,w,h,file ? frames / file : fs::path{});
         if (game.page == Page::Home) require(renderer.hit(0.16f,0.263f).row == 0,"Menu hit test failed");
     },18);
+    renderedDrives(frames,[&](const Game& game,int w,int h,const char* file) {
+        // The original circuit check has already captured this same home page.
+        renderer.offscreen(game,w,h,file && game.page!=Page::Home ? frames / file : fs::path{});
+    },[&](float x,float y){return renderer.hit(x,y).row;},live);
     Window(renderer,{}).test();
     puts("DGP WINDOWS CHECK PASSED");
 }
@@ -329,7 +425,8 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int)
     auto argv = CommandLineToArgvW(GetCommandLineW(),&argc);
     if (!argv) return 2;
     const bool testing = argc > 1;
-    if (testing && (argc != 3 || wcscmp(argv[1],L"--check")))
+    const bool live=testing && !wcscmp(argv[1],L"--world-live");
+    if (testing && (argc!=3 || (!live && wcscmp(argv[1],L"--check"))))
     {
         fprintf(stderr,"Use --check followed by a new diagnostics directory.\n");
         LocalFree(argv);
@@ -343,7 +440,7 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int)
     {
         gp::check(com,"Cannot initialize Windows components");
         gp::require(network,"Cannot initialize Windows networking");
-        if (testing) gp::diagnostics(argv[2]);
+        if (testing) gp::diagnostics(argv[2],live);
         else
         {
             gp::Renderer renderer(false);

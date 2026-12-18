@@ -1,0 +1,80 @@
+WORLD DRIVE   /   MAP SOURCES AND LICENCES
+
+The MIT LICENSE covers the original game code and art, NOT the third-party
+geographic data described here. World Drive accesses public sources
+only at the player's request. No Google Maps or Street View content is used.
+
+STREETS AND FOOTPRINTS
+OpenFreeMap https://openfreemap.org/ provided the vector tiles.
+Terms: https://openfreemap.org/tos/   Privacy: https://openfreemap.org/privacy/
+© OpenMapTiles, https://openmaptiles.org/ (OpenMapTiles schema, CC BY 4.0).
+© OpenStreetMap contributors. Map data are available under the Open Data
+Commons Open Database License 1.0 (ODbL):
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Source access: on Mac, Show Package Contents on the application, then
+Contents/Resources/World/Austin. On Windows, open Data/World/Austin.
+The four original, unmodified z14 PBFs
+(HTTP decompression only) cover x=3743..3744, y=6745..6746. Source.txt
+contains the versioned source template for the sample, accessed 2026-12-18.
+The game reads https://tiles.openfreemap.org/planet for the current template
+when another area is requested. Each user-initiated district requests at
+most four tiles (4,000,000 decoded bytes per tile), sequentially, using
+the DriftglassGP-WorldDrive/2.0-alpha4 User-Agent. No bulk downloading.
+
+The local street graph, label matching, retained road restrictions, clipping,
+terrain adjustment and interpolated route are derived at runtime. Any
+derived OpenStreetMap database is offered under ODbL 1.0, not MIT.
+The PBFs and the transformations in World/Tiles.cpp, World/Routes.cpp,
+World/MapData.cpp and World/Streets.cpp are available with the game source:
+https://github.com/arazmj/driftglass-gp/tree/v2.0.0-alpha.4/World
+https://github.com/arazmj/driftglass-gp/releases/tag/v2.0.0-alpha.4
+On Mac, cached .wdmap files are property lists with tile bytes keyed by
+filename and the source template. Python's plistlib.load can read them.
+On Windows, .wdmap files contain four MVTs followed by the optional PNGs,
+each preceded by its byte length as a little-endian unsigned 32-bit word.
+The file stem names the first z14 tile. Order is x then y (see MapData.cpp).
+Region availability, update timing, direction tags and accuracy vary.
+
+CITY LOOKUP
+GeoNames https://www.geonames.org/ — cities5000 extract, 2026-12-18.
+https://download.geonames.org/export/dump/cities5000.zip
+https://download.geonames.org/export/dump/admin1CodesASCII.txt
+https://download.geonames.org/export/dump/countryInfo.txt
+https://download.geonames.org/export/dump/readme.txt
+Creative Commons Attribution 4.0: https://creativecommons.org/licenses/by/4.0/
+The separate Cities.tsv in the World resource folder is a modified extract:
+ASCII names, region and country codes and search aliases, latitude and
+longitude, sorted by population within the supported latitude range.
+Search runs locally.
+
+The map providers receive tile requests and your network IP address.
+There is no GPS lookup or upload of search text, route pins or race data.
+For cache locations, see PLAYING.txt. Do not share your personal cache.
+
+ELEVATION
+Terrain Tiles was accessed on 2026-12-18 from
+https://registry.opendata.aws/terrain-tiles/ (Mapzen, Terrarium PNG).
+https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/{x}/{y}.png
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Original sample PNGs are alongside the Austin street tiles. The app decodes
+and smooths height samples and approximates bridge decks. Regional credits:
+ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery
+and funded under National Science Foundation awards 1043681, 1559691, and
+1542736; Australia terrain data © Commonwealth of Australia (Geoscience
+Australia) 2017; Austria terrain data © offene Daten Österreichs –
+Digitales Geländemodell (DGM) Österreich; Canada terrain data contains
+information licensed under the Open Government Licence – Canada; Europe
+terrain data produced using Copernicus data and information funded by the
+European Union - EU-DEM layers; Global ETOPO1 terrain data U.S. National
+Oceanic and Atmospheric Administration; Mexico terrain data source:
+INEGI, Continental relief, 2016; New Zealand terrain data Copyright 2011
+Crown copyright (c) Land Information New Zealand Government (All rights
+reserved); Norway terrain data © Kartverket; United Kingdom terrain data
+© Environment Agency copyright and/or database right 2015. All rights
+reserved; United States 3DEP (formerly NED) and global GMTED2010 and SRTM
+terrain data courtesy of the U.S. Geological Survey.
+
+None of these sources endorses the game. The maps and generated visual
+details are provided as-is. This is an arcade game, not route guidance.

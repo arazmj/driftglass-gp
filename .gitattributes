@@ -1,6 +1,10 @@
 *.obj -text -diff
 *.ogg -text -diff
 *.png -text -diff
+*.pbf -text -diff
+World/Data/Cities.tsv text eol=lf
+World/**/*.txt text eol=lf
+LICENSE text eol=lf
 *.svg text eol=lf
 *.cpp text eol=lf
 *.h text eol=lf

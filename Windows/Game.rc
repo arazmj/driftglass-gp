@@ -12,8 +12,8 @@ FINISHCOLOR  RCDATA "finishColor.cso"
 GLYPHCOLOR   RCDATA "glyphColor.cso"
 
 1 VERSIONINFO
- FILEVERSION 2,0,0,3
- PRODUCTVERSION 2,0,0,3
+ FILEVERSION 2,0,0,4
+ PRODUCTVERSION 2,0,0,4
  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
  FILEFLAGS VS_FF_PRERELEASE
  FILEOS VOS_NT_WINDOWS32
@@ -23,11 +23,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "FileDescription", "Driftglass GP - Direct3D 11"
-            VALUE "FileVersion", "2.0.0.3"
+            VALUE "FileDescription", "Driftglass GP World Drive - Direct3D 11"
+            VALUE "FileVersion", "2.0.0.4"
             VALUE "OriginalFilename", "DriftglassGP.exe"
             VALUE "ProductName", "Driftglass GP"
-            VALUE "ProductVersion", "2.0 Alpha 3"
+            VALUE "ProductVersion", "2.0 Alpha 4"
             VALUE "LegalCopyright", "Copyright (c) 2026 Driftglass GP contributors"
         END
     END

@@ -8,6 +8,8 @@
 namespace gp
 {
 NSString* resource(const std::string& file);
+dg::Controls drivingInput(const std::array<bool,128>& held, bool split, int player,
+                          float stick, float brake, float gas, bool drift, bool boost);
 
 class Renderer
 {

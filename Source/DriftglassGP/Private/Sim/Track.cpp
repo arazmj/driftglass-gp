@@ -71,6 +71,47 @@ Track::Track(int index) : id(index)
     }
 }
 
+Track::Track(const std::vector<Point>& path, const std::vector<double>& halfWidths) : id(0)
+{
+    // Preserve both end samples. The grid, camera and car must never read a
+    // tangent or a curvature across an invented connection from B back to A.
+    std::vector<double> arc(path.size());
+    for (std::size_t i = 1; i < path.size(); ++i)
+        arc[i] = arc[i-1]+(path[i]-path[i-1]).length();
+    length = arc.back();
+    const int n = int(std::ceil(length/0.8));
+    scale = n/length;
+    low = high = path.front();
+    std::size_t j = 1;
+    for (int i = 0; i <= n; ++i)
+    {
+        double d = i == n ? length : i/scale;
+        while (j+1 < arc.size() && arc[j] < d) ++j;
+        double t = (d-arc[j-1]) / (arc[j]-arc[j-1]);
+        Point p = path[j-1].lerp(path[j],t);
+        line.push_back(p);
+        widths.push_back(std::lerp(halfWidths[j-1],halfWidths[j],t));
+        low = {std::min(low.x,p.x),std::min(low.y,p.y),std::min(low.z,p.z)};
+        high = {std::max(high.x,p.x),std::max(high.y,p.y),std::max(high.z,p.z)};
+    }
+    for (int i = 0; i <= n; ++i)
+        directions.push_back((line[std::min(n,i+3)]-line[std::max(0,i-3)]).unit());
+    for (int i = 0; i <= n; ++i)
+    {
+        int a = std::max(0,i-5), b = std::min(n,i+5);
+        Point delta = directions[b]-directions[a];
+        curves.push_back(delta.dot(Point{0,0,1}.cross(directions[i]))*scale/(b-a));
+    }
+}
+
+double Track::width(double d) const
+{
+    if (!open()) return RoadWidth;
+    const double sample = wrap(d)*scale;
+    std::size_t i = std::min(std::size_t(sample),widths.size()-2);
+    return std::lerp(widths[i],widths[i+1],sample-i);
+}
+
 double Track::bend(double d) const
 {
     return curves[static_cast<std::size_t>(wrap(d)*scale) % curves.size()];
@@ -80,7 +121,7 @@ Frame Track::frame(double d) const
 {
     const double sample = wrap(d) * scale;
     const auto i = static_cast<std::size_t>(sample) % line.size();
-    const auto j = (i + 1) % line.size();
+    const auto j = open() ? std::min(i+1,line.size()-1) : (i+1)%line.size();
     const double t = sample - std::floor(sample);
     const Point forward = directions[i].lerp(directions[j], t).unit();
     const Point right = Point{0,0,1}.cross(forward).unit();

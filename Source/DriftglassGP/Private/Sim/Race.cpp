@@ -71,6 +71,12 @@ Race::Race(Setup options, Mode kind, const std::vector<Driver>& drivers)
     if (field) while (cars.size() < MaxDrivers) rival();
 }
 
+Race::Race(const Track& route, const Driver& driver, int weather)
+    : setup{0,1,1,weather}, mode(Mode::Trial), track(route), cars(1)
+{
+    cars.front().driver = driver;
+}
+
 std::vector<int> Race::standings() const
 {
     std::vector<int> order(cars.size());
@@ -166,19 +172,31 @@ void Race::drive(Car& c)
     else if (!cmd.boost || sliding)
         c.boost = std::min(1.0, c.boost + Step*((sliding ? 0.34 : 0.015) + (c.drafting ? 0.11 : 0.0)));
 
-    double top = TopSpeed[c.driver.model];
+    const bool street = track.open();
+    const double edge = street ? std::max(1.4,track.width(c.distance)-1.28) : RoadWidth+0.88;
+    double top = TopSpeed[c.driver.model] * (street ? 0.61 : 1.0);
     double accel = cmd.throttle * (17 - c.speed / top * 13.5) * Agility[c.driver.model] - 2;
+    if (street) accel *= 0.72;
     if (c.braking) accel = 31 * cmd.throttle;
-    else if (c.boosting) { accel = 26; top += 22; }
+    else if (c.boosting) { accel = street ? 15 : 26; top += street ? 11 : 22; }
     else if (sliding) accel -= 8;
     if (c.drafting) { top += 3.5; accel += 3; }
-    if (std::abs(c.offset) > RoadWidth - 0.2) accel -= 16;
+    if (std::abs(c.offset) > (street ? edge-0.15 : RoadWidth-0.2)) accel -= 16;
     if (c.speed > top) accel = std::min(accel, -12.0);
     c.speed = std::max(0.0, c.speed + Step * accel);
 
     // Integrate the heading relative to the road, not a world-space steering axis.
     const double curve = track.bend(c.distance);
-    const double yaw = c.steer * power(c) * (sliding ? 1.36 : 1.0);
+    if (street && std::abs(curve)>0.055 && !centering)
+    {
+        // A mapped 90-degree corner needs deliberate steering. Missing
+        // the turn scrubs speed instead of rotating a full-speed car for free.
+        const double into = std::copysign(1.,curve)*c.steer;
+        const double limit = std::sqrt(19/std::abs(curve));
+        if (into<0.12) c.speed=std::max(0.,c.speed-72*Step);
+        else if (c.speed>limit) c.speed=std::max(limit,c.speed-42*Step);
+    }
+    const double yaw = c.steer * power(c) * (sliding ? 1.36 : 1.0) * (street ? 1.25 : 1.0);
     if (centering)
     {
         const double t = std::clamp((c.recovery-1.4)/0.6,0.0,1.0);
@@ -188,16 +206,16 @@ void Race::drive(Car& c)
     }
     else
     {
-        c.angle += Step * (yaw - curve * c.speed * 0.78 - (sliding ? 3.15 : 4.9)*c.angle);
+        c.angle += Step * (yaw - curve * c.speed * (street ? 0.57 : 0.78) - (sliding ? 3.15 : 4.9)*c.angle);
         c.angle = std::clamp(c.angle, -0.61, 0.61);
         c.offset += c.speed * std::sin(c.angle) * Step;
     }
-    if (std::abs(c.offset) >= RoadWidth + 0.88)
+    if (std::abs(c.offset) >= edge)
     {
-        c.offset = std::copysign(RoadWidth + 0.76, c.offset);
+        c.offset = std::copysign(edge-0.12, c.offset);
         if (c.impact <= 0)
         {
-            c.speed *= 0.72;
+            c.speed *= street ? 0.51 : 0.72;
             c.impact = 0.48;
         }
         c.angle = -std::copysign(0.15, c.offset);
@@ -205,6 +223,17 @@ void Race::drive(Car& c)
     }
     const double old = c.distance;
     c.distance += c.speed * std::cos(c.angle) * Step / std::clamp(1 - curve*c.offset, 0.74, 1.3);
+    if (street)
+    {
+        if (c.distance >= track.length)
+        {
+            c.finish = clock - Step*(c.distance-track.length)/(c.distance-old);
+            c.distance = track.length;
+            c.boosting = false;
+            c.speed = 0;
+        }
+        return;
+    }
     if (c.distance >= track.pad(c.nextPad))
     {
         if (std::abs(c.offset - track.padLane(c.nextPad)) < 2.25)

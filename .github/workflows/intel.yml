@@ -1,4 +1,4 @@
-name: Intel Mac - Metal game
+name: macOS - World Drive Metal
 
 on:
   push:
@@ -6,10 +6,13 @@ on:
     paths:
       - 'Intel/**'
       - 'Desktop/**'
+      - 'World/**'
       - 'Source/DriftglassGP/Private/Sim/**'
       - 'Content/Models/**'
       - 'Art/**'
       - 'tools/build_intel.py'
+      - 'tools/build_world.py'
+      - 'tools/world_data.py'
       - 'tools/build.py'
       - 'tools/assets.py'
       - '.github/workflows/intel.yml'
@@ -22,39 +25,49 @@ permissions:
 jobs:
   package:
     if: github.ref == 'refs/heads/unreal-engine' && github.event.repository.private == false
-    runs-on: macos-15-intel
+    name: Metal game (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: macos-15-intel
+          - arch: arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      MAC_ARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check Intel host and run shared racing and networking tests
+      - name: Check host and run shared racing and networking tests
         run: |
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = "$MAC_ARCH"
           xcodebuild -version
           python3 tests/run.py
           python3 tests/packaging.py
-      - name: Build, sign, extract and run packaged CPU and UDP checks
+      - name: Sign, extract and run packaged CPU, street scene and UDP checks
         run: |
           if ! command -v ffmpeg >/dev/null; then
             python3 -m pip install --no-deps --only-binary=:all: --require-hashes --target "$RUNNER_TEMP/encoder" -r /dev/stdin <<'REQ'
-          imageio-ffmpeg==0.6.0 --hash=sha256:9d2baaf867088508d4a3458e61eeb30e945c4ad8016025545f66c4b5aaef0a61
+          imageio-ffmpeg==0.6.0 --hash=sha256:9d2baaf867088508d4a3458e61eeb30e945c4ad8016025545f66c4b5aaef0a61 --hash=sha256:b1ae3173414b5fc5f538a726c4e48ea97edc0d2cdc11f103afee655c463fa742
           REQ
             FFMPEG="$(PYTHONPATH="$RUNNER_TEMP/encoder" python3 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
             export FFMPEG
           fi
-          python3 tools/build_intel.py
+          python3 tools/build_world.py --arch "$MAC_ARCH" --cpu-only
           cd .build
-          shasum -a 256 -c DriftglassGP-Intel-Mac-x86_64.zip.sha256
-      - name: Upload the standalone Intel Metal package
+          shasum -a 256 -c "DriftglassGP-WorldDrive-Mac-$MAC_ARCH.zip.sha256"
+      - name: Upload the standalone Metal package
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: DriftglassGP-Intel-Mac-x86_64-${{ github.sha }}-${{ github.run_attempt }}
+          name: DriftglassGP-WorldDrive-Mac-${{ matrix.arch }}-${{ github.sha }}-${{ github.run_attempt }}
           path: |
-            .build/DriftglassGP-Intel-Mac-x86_64.zip
-            .build/DriftglassGP-Intel-Mac-x86_64.zip.sha256
+            .build/DriftglassGP-WorldDrive-Mac-${{ matrix.arch }}.zip
+            .build/DriftglassGP-WorldDrive-Mac-${{ matrix.arch }}.zip.sha256
           include-hidden-files: true
           if-no-files-found: error
           compression-level: 0

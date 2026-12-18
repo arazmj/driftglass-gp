@@ -18,6 +18,7 @@ Texture2D<float> shadow : register(t11);
 Texture2D<float4> scene : register(t12);
 Texture2D<float> atlas : register(t13);
 Texture2D<float4> logo : register(t14);
+Texture2D<float4> district : register(t15);
 SamplerState tiled : register(s0);
 SamplerState skySampler : register(s1);
 SamplerState linearSampler : register(s2);
@@ -95,5 +96,6 @@ float4 glyphColor(Glyph input) : SV_Target
     float4 color = input.color;
     if (input.image == 1) color.a *= atlas.SampleLevel(linearSampler,input.uv,0);
     if (input.image == 2) color *= logo.Sample(linearSampler,input.uv);
+    if (input.image == 3) color *= district.SampleLevel(linearSampler,input.uv,0);
     return color;
 }

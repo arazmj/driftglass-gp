@@ -45,11 +45,18 @@ struct Frame
 struct Track
 {
     explicit Track(int index);
+    Track(const std::vector<Point>& path, const std::vector<double>& halfWidths);
     int id;
     double length = 0;
     Point low, high;
     std::vector<Point> line;
-    double wrap(double d) const { return d - std::floor(d / length) * length; }
+    bool open() const { return !widths.empty(); }
+    double wrap(double d) const
+    {
+        if (open()) return d <= 0 ? 0 : d >= length ? length : d;
+        return d - std::floor(d / length) * length;
+    }
+    double width(double distance) const;
     double bend(double d) const;
     Frame frame(double d) const;
     double pad(int i) const { return (i + 0.48) * length / Sectors; }
@@ -59,5 +66,6 @@ private:
     double scale = 0;
     std::vector<Point> directions;
     std::vector<double> curves;
+    std::vector<double> widths;
 };
 }

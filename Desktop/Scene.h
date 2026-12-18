@@ -31,6 +31,10 @@ public:
     using Upload = std::function<size_t(const std::vector<gpu::Vertex>&,const std::vector<int>&)>;
     void loadModels(const Upload& upload);
     void loadTrack(const dg::Track& track, const Upload& upload);
+#ifdef DGP_WORLD
+    void loadWorld(const dg::Landscape& scene, const Upload& upload);
+#endif
+    bool street = false;
     std::vector<Draw> draws(gpu::Frame& frame, const Game& game, const std::vector<dg::Car>& cars,
                             int player, ViewSize size);
     int course = -1;

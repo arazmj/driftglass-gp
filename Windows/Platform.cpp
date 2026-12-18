@@ -147,14 +147,15 @@ std::vector<uint8_t> Overlay::buildAtlas()
                                CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         auto previous = SelectObject(ctx.dc,ctx.font);
         if (!ctx.font || !previous) throw std::runtime_error("Cannot load a Windows font.");
-        for (wchar_t code = 32; code <= 126; ++code)
+        for (wchar_t code = 32; code <= 127; ++code)
         {
+            const wchar_t ch=code==127 ? 0x00a9 : code;
             SIZE cell{};
-            if (!GetTextExtentPoint32W(ctx.dc,&code,1,&cell) || !cell.cx)
+            if (!GetTextExtentPoint32W(ctx.dc,&ch,1,&cell) || !cell.cx)
                 throw std::runtime_error("Cannot measure the HUD font.");
             int width = cell.cx+14;
             if (x+width > atlasSize) { x = 0; y += height; }
-            if (y+height > atlasSize || !TextOutW(ctx.dc,x+7,y+size,&code,1))
+            if (y+height > atlasSize || !TextOutW(ctx.dc,x+7,y+size,&ch,1))
                 throw std::runtime_error("Incomplete HUD font atlas.");
             glyphs[face][code-32] = {float(x),float(y),float(width),float(cell.cx)};
             x += width;

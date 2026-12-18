@@ -1,12 +1,62 @@
 # Driftglass GP · Windows and macOS
 
-An original arcade racer for [Windows x64](#windows-direct3d-11-edition), [Intel Mac](#intel-mac-edition) and [Apple Silicon](#unreal-engine-builds). The Windows Direct3D 11, Intel Metal and Apple Silicon Unreal editions share Alpha 3's C++ racing simulation and original art. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions.
+## [2.0 Alpha 4 · World Drive](https://github.com/arazmj/driftglass-gp/releases/tag/v2.0.0-alpha.4)
+
+**World Drive** turns two pins on real streets into a timed solo race. Drive north across Lady Bird Lake toward the Texas Capitol, or choose a different district. The three original circuits still have AI, split screen, time trials, ghosts, replays and LAN multiplayer. All three Alpha 4 downloads run natively without Unreal, a browser, a map SDK or an API key.
+
+| Download | Requirements | After extracting the entire ZIP |
+| --- | --- | --- |
+| [Apple Silicon Mac](https://github.com/arazmj/driftglass-gp/releases/download/v2.0.0-alpha.4/DriftglassGP-WorldDrive-Mac-arm64.zip) | macOS 13+, arm64, Metal | Open `Driftglass GP World Drive.app` |
+| [Intel Mac](https://github.com/arazmj/driftglass-gp/releases/download/v2.0.0-alpha.4/DriftglassGP-WorldDrive-Mac-x86_64.zip) | macOS 13+, x86_64, Metal | Open `Driftglass GP Intel.app` |
+| [Windows x64](https://github.com/arazmj/driftglass-gp/releases/download/v2.0.0-alpha.4/DriftglassGP-WorldDrive-Windows-x64.zip) | Windows 10/11 x64, Direct3D 11 feature level 11.0 | Open `DriftglassGP.exe` beside `Data` |
+
+Compare the ZIP with its `.sha256` on the release page. The Mac apps are ad-hoc signed, not notarized. The Windows app is unsigned. Follow your operating system's security policies.
+
+![Austin's Congress Avenue Bridge, rendered by the Apple Silicon game](docs/World-Drive.jpg)
+
+*In-game capture from the offline Austin sample. OpenFreeMap · © OpenMapTiles · © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL. [Map and terrain credits](World/MAP-DATA.txt).*
+
+**Play:** Press Return or Enter twice for the bundled Austin route. Use W/S to accelerate/brake, A/D to steer, Space to drift, Shift for boost, C to change view, R to recover and Esc to pause or change routes. See the [player guide](World/PLAYING.txt).
+
+**Change Location** offers eight choices: Austin, London, Tokyo, Sydney, Paris, Sao Paulo, Cape Town and Mexico City. Click a row or use Up/Down and Return. For another place, type a city or paste `latitude, longitude` with Cmd-V or Ctrl-V. Clear the search text to restore the list. Browsing and search stay offline until you select a place. Click a bright street for A, then another for B. Drag to pan and scroll to zoom.
+
+**Geography and limits:** Selecting a new district requests a two-by-two area of zoom-14 vector tiles from OpenFreeMap and up to four matching Mapzen elevation tiles. Six recent areas are saved in the [local profile](World/PLAYING.txt). The app does not query GPS or send search text, start/finish pins or a route to a provider; providers can see the tile IDs and network IP. District width varies by latitude, from about 4.9 km at the equator to 4.2 km in Austin and 3.0 km in London. Choose a 120 m to 7 km run within one district. If a scene exceeds the geometry budget, World Drive rebuilds it once with lighter roadside and background detail, without moving either pin. Extremely dense maps, gaps in coverage, inaccessible or disconnected streets, or failed downloads can still prevent a route. Terrain may be unavailable.
+
+The [decoder](World/Tiles.cpp) reads real road lines, names, building footprints and recorded or inferred heights, land use and water. [Routing](World/Routes.cpp) follows mapped directions and checks access, bridges, layers and obstructions. These are **cartographic**, not navigation-grade, data: some restrictions, levels, street names and entrances are missing. [Scenery](World/Streets.cpp) uses those features plus generated facades, street furniture, planting, road markings and selected handcrafted landmarks. There is no photography, traffic simulation, geolocation, turn-restriction database or claim of exact visual reproduction. Weather is visual only. The car stays in an arcade road corridor. The mode is solo and does not upload records.
+
+**Build on Mac:** From the extracted source folder, use Python 3.10+, Xcode with the Metal compiler and FFmpeg. Use the command for your processor. Apple Silicon can also test the Intel executable under Rosetta. For Windows, see the [Direct3D build](#windows-direct3d-11-edition).
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+python3 tools/build_world.py --arch arm64 --frames .build/AustinFrames --extract .build/WorldDrive
+python3 tools/build_world.py --arch x86_64 --frames .build/IntelFrames --extract .build/WorldDriveIntel
+```
+
+The script builds a single-architecture application, checks signatures, minimum OS, assets, notices and dependencies, creates the ZIP and `.sha256` in `.build`, extracts the ZIP, then runs the game offscreen. It exercises the original circuit and loopback checks plus Austin routes, invalid inputs, restrictions, map interaction, controls, restart and the finish. Use a new directory for every capture and extraction. On a GPU-less build runner replace `--frames DIRECTORY` with `--cpu-only`. To recheck a **trusted** ZIP with its matching checksum and explicitly request the London test district, run:
+
+```bash
+python3 tools/build_world.py --arch arm64 --verify .build/DriftglassGP-WorldDrive-Mac-arm64.zip --frames .build/LiveFrames --live
+```
+
+The optional live path uses the local `WorldTestCache` beside the frames directory, or downloads the district if absent. It drives across Westminster Bridge to Whitehall and checks offline reuse. These automated runs do not open a foreground window or read a player profile. They are not real-time frame-rate measurements.
+
+An offline regression also builds a 6.56 km East Austin course. To reproduce another long drive offscreen, pass `--world-route` to the extracted executable with a new output folder, a city query and two decimal `lat,lon` pairs. It reads only bundled data or `WorldTestCache` beside that folder, never the player cache or the network. For example:
+
+```bash
+".build/WorldDrive/Driftglass GP World Drive.app/Contents/MacOS/DriftglassGPWorld" --world-route .build/LongRun "Austin, TX" 30.245434,-97.731067 30.261127,-97.715472
+```
+
+**Separate data terms:** OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). GeoNames city lookup is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Mapzen Terrain Tiles include USGS and other credited sources. See [map data terms, original sources and changes](World/MAP-DATA.txt). The original project MIT license does not relicense geographic data. `World/Data` includes the reproducible Austin and city snapshot. Only if it is absent, `python3 tools/world_data.py --download-austin` explicitly fetches a fresh snapshot, which can differ from this one.
+
+## Circuit racing and previous editions
+
+Alpha 4 shares the C++ simulation, models and music with [Alpha 3 on Apple Silicon](https://github.com/arazmj/driftglass-gp/releases/tag/v2.0.0-alpha.3), [Intel Mac](https://github.com/arazmj/driftglass-gp/releases/tag/v2.0.0-alpha.3-intel) and [Windows](https://github.com/arazmj/driftglass-gp/releases/tag/v2.0.0-alpha.3-windows). The earlier Apple Silicon download uses Unreal Engine 5.9, not the standalone World Drive renderer. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions. Use matching builds for LAN.
 
 ![Glasswater Key from the chase camera in Driftglass GP](docs/Glasswater-Key.jpg)
 
 *In-game capture from the packaged Unreal build on Apple Silicon. [Saffron Ridge at sunset](docs/Saffron-Ridge.jpg) · [Ion Harbor in the rain](docs/Ion-Harbor.jpg) · [Two-player race](docs/Split-Screen.jpg)*
 
-**Builds:** The macOS arm64 Development package was built locally with UE 5.9.0 and Xcode 27.3. The extracted game completed a timed lap on Metal. The **Unreal** targets for Linux and Windows remain unverified. The standalone [Windows](https://github.com/arazmj/driftglass-gp/actions/workflows/windows.yml) and [Intel Mac](https://github.com/arazmj/driftglass-gp/actions/workflows/intel.yml) jobs use standard GitHub-hosted runners without Unreal.
+**Builds:** The Alpha 3 arm64 Development package was built locally with UE 5.9.0 and Xcode 27.3. The **Unreal** targets for Linux and Windows remain unverified. The standalone [Windows](https://github.com/arazmj/driftglass-gp/actions/workflows/windows.yml) and [Mac](https://github.com/arazmj/driftglass-gp/actions/workflows/intel.yml) jobs use standard GitHub-hosted runners without Unreal.
 
 ## What's in this port
 
@@ -27,17 +77,17 @@ Choose **Clear**, **Rain** or **Mist**. Rain beads on the body and glass, pools 
 
 The [original texture maps](Art/Surfaces) use two scales of road detail. The full-width RoadWear tile stores rubber and repairs, water coverage and polish in RGB. Tarmac and Aggregate add fine grain and normals along the spline. Puddles flatten those normals and reduce roughness. Strata supplies layered stone relief, Frond uses alpha cutouts, Circuit carries the track signs and plates, Glazing lights the harbor windows, and Veil contains the effects masks. Beads stores droplet slopes and coverage. The three 4096×2048 panoramas share the sun or moon bearing with the directional light.
 
-Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. Controls and LAN play: [Windows](Windows/PLAYING.txt) · [Intel Mac](Intel/PLAYING.txt) · [Unreal](PLAYING.txt).
+Each circuit race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. Controls and LAN play: [Alpha 4](World/PLAYING.txt) · [Unreal](PLAYING.txt).
 
 ## Windows Direct3D 11 edition
 
-**Players:** Download `DriftglassGP-Windows-x64.zip` and the matching `.zip.sha256` from [Releases](https://github.com/arazmj/driftglass-gp/releases). Compare `Get-FileHash .\DriftglassGP-Windows-x64.zip -Algorithm SHA256` in PowerShell with the sidecar. Use **Extract All** and open **DriftglassGP.exe** beside `Data`. The executable is unsigned. It needs Windows 10 or 11 x64 and a Direct3D 11 GPU supporting feature level 11.0. No Unreal, redistributable, launcher or codec installation is needed.
+**Players:** Compare `Get-FileHash .\DriftglassGP-WorldDrive-Windows-x64.zip -Algorithm SHA256` in PowerShell with the downloaded checksum. Use **Extract All** and open **DriftglassGP.exe** beside `Data`. No Unreal, redistributable, launcher or codec installation is needed.
 
 ![A Vela drafting the field on Saffron Ridge in the Windows Direct3D 11 edition](docs/Windows-DX11.jpg)
 
 *Actual offscreen frame from the packaged Windows game, rasterized by Direct3D 11 WARP on the hosted Windows runner.*
 
-Use WASD to drive, Space to drift, Shift for boost, C to change cameras and F11 for fullscreen. The [Windows guide](Windows/PLAYING.txt) covers P2, XInput controllers, the replay controls and hosting on a trusted LAN. Use matching Windows builds for LAN; mixed editions and separate PCs have not been tested. Settings and personal-best ghosts live in `%LOCALAPPDATA%\Driftglass GP`.
+Use WASD to drive, Space to drift, Shift for boost, C to change cameras and F11 for fullscreen. The [game guide](World/PLAYING.txt) covers P2, XInput controllers, replay controls and hosting on a trusted LAN. Use matching Windows builds for LAN; mixed editions and separate PCs have not been tested. Settings and personal-best ghosts live in `%LOCALAPPDATA%\Driftglass GP`.
 
 The [Win32 app](Windows) shares the [desktop game, scene, lighting and HUD](Desktop) with Intel Metal. It uses Shader Model 5, HDR scene targets, optional multisampling, shadow maps, wet-surface reflections, a native-resolution system-font atlas and XAudio2. The standalone lighting, motion effects and detail presets differ from Unreal. Normal play uses hardware Direct3D 11. The automated rendering check uses Microsoft's WARP software device, not a physical graphics card.
 
@@ -47,17 +97,17 @@ The [Win32 app](Windows) shares the [desktop game, scene, lighting and HUD](Desk
 python tools\build_windows.py --frames .build\WindowsFrames
 ```
 
-The build embeds compiled shaders and the icon, statically links the C++ runtime, creates the ZIP, extracts it and runs the extracted game. It checks the PE architecture, system DLLs, assets, license, XAudio2 engine, saved ghost, replay and a real UDP race with rematch and disconnect. It also runs a complete WARP lap, captures 17 frames from the production renderer, and exercises a hidden Win32 window, input and DXGI presentation. The game uses a disposable profile for these checks. They do not measure GPU performance, audio output or physical gamepad behavior.
+The build embeds compiled shaders and the icon, statically links the C++ runtime, creates the ZIP, extracts it and runs the extracted game. It checks the PE architecture, system DLLs, assets, notices, XAudio2 engine, saved ghost, replay and a UDP race with rematch and disconnect. It also runs a complete WARP circuit lap and two Austin routes, captures frames from the production renderer, and exercises a hidden Win32 window, input and DXGI presentation. Add `--live` to explicitly test the London download. The game uses a disposable profile for these checks. They do not measure GPU performance, audio output or physical gamepad behavior.
 
 Find the ZIP and checksum under `.build`. Omit `--frames` to discard the previews, or use a new directory on each run. To retest **trusted** matching bytes rather than rebuilding, keep the checksum next to the ZIP and run:
 
 ```bat
-python tools\build_windows.py --verify .build\DriftglassGP-Windows-x64.zip --frames .build\WindowsRecheck
+python tools\build_windows.py --verify .build\DriftglassGP-WorldDrive-Windows-x64.zip --frames .build\WindowsRecheck
 ```
 
 ## Intel Mac edition
 
-**Players:** Choose `DriftglassGP-Intel-Mac-x86_64.zip` for an Intel Mac with macOS Ventura 13 or later and a Metal-capable GPU. Verify the downloaded ZIP with `shasum -a 256 -c DriftglassGP-Intel-Mac-x86_64.zip.sha256`, extract it, and open **Driftglass GP Intel.app**. The app is ad-hoc signed, not notarized. No developer tools or engine installation are needed. See the [Intel controls and LAN guide](Intel/PLAYING.txt).
+**Players:** Verify the downloaded ZIP with `shasum -a 256 -c DriftglassGP-WorldDrive-Mac-x86_64.zip.sha256`, extract it, and open **Driftglass GP Intel.app**. No developer tools or engine installation are needed. See the [controls and LAN guide](World/PLAYING.txt).
 
 ![A race in the Intel Metal edition](docs/Intel-Metal.jpg)
 
@@ -65,17 +115,10 @@ python tools\build_windows.py --verify .build\DriftglassGP-Windows-x64.zip --fra
 
 UE 5.9 requires an Apple-family GPU on Mac. This separate [AppKit and MetalKit target](Intel) builds the same [C++ simulation](Source/DriftglassGP/Private/Sim) and loads the original Alpha 3 models, tracks, skies, textures and music. It includes circuit races, time trials with saved ghosts, split screen, direct-IP LAN and replays. Use matching Intel builds for LAN; mixed-edition network play has not been verified. Profiles are separate from Unreal. The native forward renderer uses Metal 2.3 shaders, shadow maps, optional multisampling, wet-road reflections and a Core Text HUD. Its lighting, motion effects and quality presets differ from Unreal's.
 
-**Build:** On a Mac with Xcode and its Metal tools, Python 3.10+ and FFmpeg, run from the project root. Apple Silicon build hosts need Rosetta to execute the Intel checks. Omit the first command if Xcode is already selected. Use a new output folder for every GPU run.
+Use `tools/build_world.py --arch x86_64` as above. To run the full game checks against a trusted Intel CI package on a Mac with a GPU:
 
 ```bash
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-python3 tools/build_intel.py --metal-check .build/IntelFrames
-```
-
-The script compiles and signs a thin x86_64 app, checks its deployment target, system libraries, packaged assets and licenses, extracts the ZIP and runs the app's CPU and loopback checks. It writes the ZIP and sidecar to `.build/`. Omit `--metal-check .build/IntelFrames` on a GPU-less host. `--metal-check` renders a full AI-driven lap and captures the race, garage, replay, split views and other venues without opening a window or using a player profile. For a **trusted** matching CI build, extract GitHub's artifact wrapper and run the following against its inner ZIP with the checksum beside it. This executes the extracted game, not a rebuild.
-
-```bash
-python3 tools/build_intel.py --verify /path/to/DriftglassGP-Intel-Mac-x86_64.zip --metal-check .build/CIFrames
+python3 tools/build_world.py --arch x86_64 --verify .build/DriftglassGP-WorldDrive-Mac-x86_64.zip --frames .build/CIFrames
 ```
 
 ## Unreal Engine builds
@@ -138,7 +181,7 @@ The script **extracts the archive and starts that copy** with `-DGPTestRace`. It
 
 The [Direct3D 11 workflow](.github/workflows/windows.yml) runs on standard `windows-2022` for relevant `unreal-engine` pushes or manual dispatch on that branch in a public repository. It uploads the playable ZIP and SHA-256 together, and the actual WARP captures as a **separate** frames artifact. It does not publish releases.
 
-The [Intel Mac workflow](.github/workflows/intel.yml) uses a standard GitHub-hosted `macos-15-intel` runner in this public repository, with no Unreal installation. It builds and signs the Intel app on relevant `unreal-engine` pushes or manual dispatch, tests shared game code and the extracted app's CPU and real loopback multiplayer paths, and uploads the ZIP and SHA-256 sidecar as an artifact. This is not a GPU test or a GitHub release. Run the separate Metal check above on GPU hardware before distribution.
+The [Mac workflow](.github/workflows/intel.yml) uses GitHub-hosted `macos-15-intel` and `macos-15` runners in this public repository, with no Unreal installation. It builds and signs both apps on relevant `unreal-engine` pushes or manual dispatch, tests shared game code and each extracted app's CPU, map and loopback paths, and uploads the ZIP and SHA-256 sidecar as an artifact. This is not a GPU test or a GitHub release. Run the separate Metal check above on GPU hardware before distribution.
 
 The [portable workflow](.github/workflows/portable.yml) runs on ordinary GitHub-hosted Ubuntu, macOS and Windows runners for branch pushes and pull requests. It never requests a machine with engine access or uploads a game. The [native workflow](.github/workflows/native.yml) is separate, manual and limited to the repository owner on the trusted `unreal-engine` default branch. It does not run on PRs, tags or pushes, and does not publish releases.
 

@@ -9,13 +9,43 @@
 #include <atomic>
 #include <stdexcept>
 
-#if !defined(__x86_64__)
+#if defined(DGP_WORLD) && defined(__arm64__)
+static NSString* const appName = @"Driftglass GP World Drive";
+static NSString* const appTitle = @"Driftglass GP  /  World Drive";
+#elif !defined(__x86_64__)
 #error The Intel compatibility app must be compiled for x86_64.
+#else
+static NSString* const appName = @"Driftglass GP Intel";
+#ifdef DGP_WORLD
+static NSString* const appTitle = @"Driftglass GP  /  World Drive  /  Intel";
+#else
+static NSString* const appTitle = @"Driftglass GP  /  Intel Metal";
+#endif
 #endif
 
 namespace gp
 {
 void diagnostics(bool metal, NSURL* directory);
+#ifdef DGP_WORLD
+void worldChecks(NSURL* directory, bool live, const char* const* route);
+#endif
+
+dg::Controls drivingInput(const std::array<bool,128>& held,bool split,int player,
+                          float stick,float brake,float gas,bool drift,bool boost)
+{
+    const bool arrows = player || !split;
+    const bool left = (!player && held[kVK_ANSI_A]) || (arrows && held[kVK_LeftArrow]);
+    const bool right = (!player && held[kVK_ANSI_D]) || (arrows && held[kVK_RightArrow]);
+    if ((!player && held[kVK_ANSI_W]) || (arrows && held[kVK_UpArrow])) gas = 1;
+    if ((!player && held[kVK_ANSI_S]) || (arrows && held[kVK_DownArrow])) brake = 1;
+    dg::Controls cmd;
+    cmd.steering = int(right)-int(left);
+    if (!left && !right && std::abs(stick) > 0.14) cmd.steering = std::copysign((std::abs(stick)-0.14)/0.86,stick);
+    cmd.throttle = brake > 0.08 ? -brake : gas;
+    cmd.drift = (player ? held[kVK_ANSI_Comma] : held[kVK_Space]) || drift;
+    cmd.boost = (player ? held[kVK_ANSI_Period] : held[kVK_Shift]) || boost;
+    return cmd;
+}
 
 namespace
 {
@@ -114,16 +144,16 @@ NSURL* userProfile()
 {
     auto* manager = NSFileManager.defaultManager;
     NSURL* base = [manager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject;
-    NSURL* folder = [base URLByAppendingPathComponent:@"Driftglass GP Intel" isDirectory:YES];
+    NSURL* folder = [base URLByAppendingPathComponent:appName isDirectory:YES];
     if (![manager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil])
-        throw std::runtime_error("Cannot open the Driftglass GP Intel profile in Application Support.");
+        throw std::runtime_error("Cannot open the game profile in Application Support.");
     return folder;
 }
 
 void problem(NSString* text)
 {
     NSAlert* alert = [NSAlert new];
-    alert.messageText = @"Driftglass GP Intel";
+    alert.messageText = appName;
     alert.informativeText = text;
     [alert runModal];
     [NSApp terminate:nil];
@@ -177,6 +207,21 @@ void problem(NSString* text)
 {
     using gp::Key;
     const auto code = event.keyCode;
+#ifdef DGP_WORLD
+    if (_game->searching() && !(event.modifierFlags & NSEventModifierFlagCommand))
+    {
+        if (code == kVK_Delete) _game->key(Key::Delete);
+        else if (code == kVK_Escape) _game->key(Key::Back);
+        else if (code == kVK_Return || code == kVK_ANSI_KeypadEnter)
+        {
+            if (!event.isARepeat) _game->key(Key::Enter);
+        }
+        else if (code == kVK_UpArrow) _game->key(Key::Up);
+        else if (code == kVK_DownArrow) _game->key(Key::Down);
+        else if (event.characters.length) _game->world->text(*_game,gp::world::latin(event.characters.UTF8String));
+        return;
+    }
+#endif
     if (event.modifierFlags & NSEventModifierFlagCommand) { [super keyDown:event]; return; }
     if (_game->editing())
     {
@@ -234,7 +279,38 @@ void problem(NSString* text)
 }
 
 - (void)mouseMoved:(NSEvent*)event { [self point:event click:NO]; }
-- (void)mouseDown:(NSEvent*)event { [self point:event click:YES]; }
+#ifdef DGP_WORLD
+- (void)paste:(id)sender
+{
+    if (!_game->searching()) return;
+    NSString* value = [NSPasteboard.generalPasteboard stringForType:NSPasteboardTypeString];
+    if (value.length && value.length<=100)
+        _game->world->text(*_game,gp::world::latin(value.UTF8String));
+    else _game->notify("Paste a short city name or latitude, longitude.");
+}
+
+- (BOOL)mapEvent:(NSEvent*)event action:(gp::world::Pointer)action
+{
+    if (_game->page!=gp::Page::World) return NO;
+    auto p = [self convertPoint:event.locationInWindow fromView:nil];
+    auto size = self.bounds.size;
+    return _game->world->pointer(*_game,action,p.x,self.isFlipped ? p.y : size.height-p.y,size.width,size.height);
+}
+- (void)mouseDragged:(NSEvent*)event { [self mapEvent:event action:gp::world::Pointer::Drag]; }
+- (void)mouseUp:(NSEvent*)event { [self mapEvent:event action:gp::world::Pointer::Up]; }
+- (void)scrollWheel:(NSEvent*)event
+{
+    if (std::abs(event.scrollingDeltaY)>0.15 && event.momentumPhase==NSEventPhaseNone)
+        [self mapEvent:event action:event.scrollingDeltaY>0 ? gp::world::Pointer::In : gp::world::Pointer::Out];
+}
+#endif
+- (void)mouseDown:(NSEvent*)event
+{
+#ifdef DGP_WORLD
+    if ([self mapEvent:event action:gp::world::Pointer::Down]) return;
+#endif
+    [self point:event click:YES];
+}
 - (void)rightMouseDown:(NSEvent*)event { _game->key(gp::Key::Back); }
 
 - (gp::Inputs)controls
@@ -246,19 +322,8 @@ void problem(NSString* text)
     for (int i = 0; i < 2; ++i)
     {
         auto* pad = i < int(controllers.count) ? controllers[i].extendedGamepad : nil;
-        bool arrow = i || !_game->split();
-        bool left = (!i && _held[kVK_ANSI_A]) || (arrow && _held[kVK_LeftArrow]);
-        bool right = (!i && _held[kVK_ANSI_D]) || (arrow && _held[kVK_RightArrow]);
-        bool gas = (!i && _held[kVK_ANSI_W]) || (arrow && _held[kVK_UpArrow]);
-        bool brake = (!i && _held[kVK_ANSI_S]) || (arrow && _held[kVK_DownArrow]);
-        const float stick = pad.leftThumbstick.xAxis.value;
-        auto& cmd = input[i];
-        cmd.steering = int(right)-int(left);
-        if (!left && !right && std::abs(stick) > 0.14) cmd.steering = std::copysign((std::abs(stick)-0.14)/0.86,stick);
-        float stop = brake ? 1 : pad.leftTrigger.value;
-        cmd.throttle = stop > 0.08 ? -stop : gas ? 1 : pad.rightTrigger.value;
-        cmd.drift = (i ? _held[kVK_ANSI_Comma] : _held[kVK_Space]) || pad.buttonA.pressed;
-        cmd.boost = (i ? _held[kVK_ANSI_Period] : _held[kVK_Shift]) || pad.buttonX.pressed;
+        input[i] = gp::drivingInput(_held,_game->split(),i,pad.leftThumbstick.xAxis.value,
+            pad.leftTrigger.value,pad.rightTrigger.value,pad.buttonA.pressed,pad.buttonX.pressed);
         auto* dpad = pad.dpad;
         const bool pressed[]{bool(dpad.up.pressed),bool(dpad.down.pressed),bool(dpad.left.pressed),
             bool(dpad.right.pressed),bool(pad.buttonA.pressed),bool(pad.buttonB.pressed),
@@ -324,6 +389,11 @@ void problem(NSString* text)
     appItem.submenu = appMenu;
     [appMenu addItemWithTitle:@"Hide Driftglass GP" action:@selector(hide:) keyEquivalent:@"h"];
     [appMenu addItemWithTitle:@"Quit Driftglass GP" action:@selector(terminate:) keyEquivalent:@"q"];
+#ifdef DGP_WORLD
+    auto* editMenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [menu addItemWithTitle:@"Edit" action:nil keyEquivalent:@""].submenu = editMenu;
+    [editMenu addItemWithTitle:@"Paste location" action:@selector(paste:) keyEquivalent:@"v"];
+#endif
     auto* windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
     auto* windowItem = [menu addItemWithTitle:@"Window" action:nil keyEquivalent:@""];
     windowItem.submenu = windowMenu;
@@ -337,7 +407,7 @@ void problem(NSString* text)
     self.window = [[NSWindow alloc] initWithContentRect:content styleMask:NSWindowStyleMaskTitled |
         NSWindowStyleMaskResizable | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
         backing:NSBackingStoreBuffered defer:NO];
-    self.window.title = @"Driftglass GP  /  Intel Metal";
+    self.window.title = appTitle;
     self.window.releasedWhenClosed = NO;
     self.window.contentMinSize = NSMakeSize(920,518);
     self.window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
@@ -364,6 +434,28 @@ int main(int argc, const char* argv[])
 {
     @autoreleasepool
     {
+#ifdef DGP_WORLD
+        const bool route = argc>=2 && !strcmp(argv[1],"--world-route");
+        if (argc >= 2 && (route || !strcmp(argv[1],"--world-check") || !strcmp(argv[1],"--world-live")))
+        {
+            if (argc!=(route?6:3))
+            {
+                fprintf(stderr,"Specify a new capture directory and, for --world-route, a cached city and two lat,lon pairs.\n");
+                return 2;
+            }
+            try
+            {
+                gp::worldChecks([NSURL fileURLWithPath:@(argv[2]) isDirectory:YES],
+                                !strcmp(argv[1],"--world-live"),route ? argv+3 : nullptr);
+                return 0;
+            }
+            catch (const std::exception& error)
+            {
+                fprintf(stderr,"World Drive check failed: %s\n",error.what());
+                return 1;
+            }
+        }
+#endif
         if (argc >= 2 && (!strcmp(argv[1],"--cpu-check") || !strcmp(argv[1],"--metal-check")))
         {
             if (argc != 3) { fprintf(stderr,"Specify an unused diagnostics directory.\n"); return 2; }

@@ -49,6 +49,9 @@ const char* caption(Button action)
         "Back to lobby", "Watch replay", "Race setup", "Main menu", "Back"
     };
     static_assert(std::size(labels) == static_cast<int>(Button::Back) + 1);
+#ifdef DGP_WORLD
+    if (action == Button::World) return "World Drive";
+#endif
     return labels[static_cast<int>(action)];
 }
 
@@ -126,7 +129,19 @@ void Game::open(Page next, int focus)
     {
         case Page::Home:
             rows = {B::Circuit, B::Trial, B::Split, B::Network, B::Garage, B::Settings, B::Guide, B::Quit};
+#ifdef DGP_WORLD
+            rows.insert(rows.begin(),B::World);
+            if (focus>=0) ++focus;
+#endif
             break;
+#ifdef DGP_WORLD
+        case Page::World:
+            local.reset();
+            tape = {};
+            if (!world) world = std::make_unique<world::Drive>(profile);
+            world->enter(*this);
+            return;
+#endif
         case Page::Setup:
             rows = {B::Start, B::Course, B::Laps, B::Weather};
             if (mode != dg::Mode::Trial) rows.push_back(B::Level);
@@ -147,6 +162,9 @@ void Game::open(Page next, int focus)
         case Page::Pause:
             rows.push_back(B::Resume);
             if (local) rows.push_back(B::Restart);
+#ifdef DGP_WORLD
+            if (street()) rows.push_back(B::Change);
+#endif
             rows.push_back(local ? B::Home : B::Leave);
             break;
         case Page::Results:
@@ -223,6 +241,14 @@ void Game::start()
 void Game::finish()
 {
     beep = 1046;
+#ifdef DGP_WORLD
+    if (street())
+    {
+        auto& best = world->route->best;
+        double time = race()->cars[0].finish;
+        if (!best || time < best) best = time;
+    }
+#endif
     open(Page::Results);
 }
 
@@ -230,12 +256,18 @@ void Game::back()
 {
     switch (page)
     {
+#ifdef DGP_WORLD
+        case Page::World: world->key(*this,Key::Back); break;
+#endif
         case Page::Home: select(static_cast<int>(rows.size()) - 1); break;
         case Page::Race: open(Page::Pause); break;
         case Page::Pause: open(Page::Race); break;
         case Page::Replay: open(Page::Results); break;
         case Page::Connecting: case Page::Lobby: disconnect(); open(Page::Network, 1); break;
         case Page::Results:
+#ifdef DGP_WORLD
+            if (street()) { open(Page::World); break; }
+#endif
             if (lan.hosting) { lan.lobby(); sync(); break; }
             disconnect();
             open(Page::Home, static_cast<int>(mode));
@@ -257,8 +289,23 @@ void Game::choose(int direction)
     const int step = direction ? direction : 1;
     beep = 1046;
     noticeTime = 0;
+#ifdef DGP_WORLD
+    if (page == Page::World) { world->choose(*this,direction); return; }
+    if (street())
+    {
+        if (action == B::Restart) { startDrive(); return; }
+        if (action == B::Change) { open(Page::World); return; }
+        if (action == B::Home) { open(Page::Home); return; }
+    }
+#endif
     switch (action)
     {
+#ifdef DGP_WORLD
+        case B::World: open(Page::World); return;
+        case B::FindCity: case B::PointA: case B::PointB: case B::Swap: case B::Sample:
+        case B::Credits: case B::Location: case B::Reload:
+            throw std::logic_error("Map action outside World Drive");
+#endif
         case B::Circuit: case B::Trial: case B::Split:
             mode = static_cast<dg::Mode>(action);
             open(Page::Setup);
@@ -327,6 +374,9 @@ void Game::choose(int direction)
 
 void Game::type(char c)
 {
+#ifdef DGP_WORLD
+    if (searching()) { world->text(*this,std::string(1,c)); return; }
+#endif
     if (edit == Button::IP)
     {
         if (buffer.size() < 15 && ((c >= '0' && c <= '9') || c == '.')) buffer += c;
@@ -336,6 +386,9 @@ void Game::type(char c)
 
 void Game::key(Key input)
 {
+#ifdef DGP_WORLD
+    if (page == Page::World) { world->key(*this,input); return; }
+#endif
     if (editing())
     {
         if (input == Key::Back) edit = Button::Back;
@@ -408,6 +461,9 @@ void Game::advance(double dt, const Inputs& input)
     time += dt;
     pageTime += dt;
     noticeTime -= dt;
+#ifdef DGP_WORLD
+    if (page == Page::World) world->update(*this);
+#endif
     if (socketFD >= 0) receive();
     remainder += dt;
     while (remainder >= dg::Step)
@@ -431,6 +487,11 @@ void Game::advance(double dt, const Inputs& input)
         {
             for (int i = 0; i < (split() ? 2 : 1); ++i) local->cars[seat(i)].input = drive(i);
             local->step();
+            if (local->track.open())
+            {
+                if (local->complete) finish();
+                continue;
+            }
             tape.record(*local);
             if (mode == dg::Mode::Trial && ghost.update(*local))
             {
@@ -496,6 +557,9 @@ dg::View Game::view(const std::vector<dg::Car>& cars, int player) const
     if (!race()) return dg::showroom(dg::carFrame(track(), -24, 0.35, 0), motion ? time : 0, page == Page::Garage);
     if (page == Page::Replay) return dg::broadcast(track(), cars[follow], playhead);
     const auto& car = cars[seat(player)];
+#ifdef DGP_WORLD
+    if (street()) return world::camera(track(),car,camera[player],motion);
+#endif
     if (race()->intro > 0 && !skipIntro)
         return dg::introduction(track(), car, dg::IntroDuration - race()->intro, split());
     return dg::camera(track(), car, camera[player], split(), motion);

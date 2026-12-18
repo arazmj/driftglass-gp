@@ -70,6 +70,10 @@ struct Renderer::Impl
     id<MTLDepthStencilState> writeDepth, readDepth;
     Pipeline world, backdrop, shadows, cutouts, overlay, translucent, composite;
     Texture textures[12]{}, scene, multisample, zbuffer, target, glyphs, logo;
+#ifdef DGP_WORLD
+    Texture atlas;
+    std::weak_ptr<world::District> district;
+#endif
     MTKTextureLoader* loader;
     Scene level;
     Overlay ui;
@@ -192,7 +196,7 @@ struct Renderer::Impl
 
     void circuit(const dg::Track& track)
     {
-        if (level.course == track.id) return;
+        if (!level.street && level.course == track.id) return;
         buffers.resize(staticEnd);
         textures[0] = image(Skies[track.id],true);
         auto commands = [queue commandBuffer];
@@ -281,15 +285,77 @@ struct Renderer::Impl
             [encoder setDepthStencilState:alpha ? readDepth : writeDepth];
             [encoder setRenderPipelineState:alpha ? translucent : world];
             for (const auto& item : list)
-                if (item.lit && (item.object.surface >= gpu::Fence) == alpha) draw(encoder,item,false);
+                if (item.lit && (item.object.surface >= gpu::Fence && item.object.surface <= gpu::Ghost) == alpha)
+                    draw(encoder,item,false);
         }
         [encoder endEncoding];
     }
 
+    void overlayPass(Encoder encoder, const Game& game, const std::vector<dg::Car>& cars,
+                     const gpu::Frame views[2], int w, int h)
+    {
+        ui.draw(game,w,h,cars,views);
+        [encoder setViewport:MTLViewport{0,0,double(w),double(h),0,1}];
+        [encoder setRenderPipelineState:overlay];
+        [encoder setFragmentTexture:glyphs atIndex:0];
+        [encoder setFragmentTexture:logo atIndex:1];
+#ifdef DGP_WORLD
+        [encoder setFragmentTexture:atlas ? atlas : logo atIndex:2];
+#endif
+        [encoder setVertexBuffer:stage(ui.vertices) offset:0 atIndex:0];
+        [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:ui.vertices.size()];
+    }
+
+#ifdef DGP_WORLD
+    void updateDistrict(const Game& game)
+    {
+        if (!game.world || !game.world->map) return;
+        auto& drive = *game.world;
+        bool map = district.lock() != drive.map;
+        if (!map && !drive.scene) return;
+        auto commands = [queue commandBuffer];
+        auto blit = [commands blitCommandEncoder];
+        if (map)
+        {
+            constexpr int side = world::MapPixels;
+            atlas = texture(MTLPixelFormatRGBA8Unorm,side,side,MTLTextureUsageShaderRead);
+            [blit copyFromBuffer:stage(drive.map->pixels) sourceOffset:0 sourceBytesPerRow:side*4
+             sourceBytesPerImage:side*side*4 sourceSize:MTLSizeMake(side,side,1) toTexture:atlas
+             destinationSlice:0 destinationLevel:0 destinationOrigin:MTLOriginMake(0,0,0)];
+            district = drive.map;
+        }
+        if (drive.scene)
+        {
+            buffers.resize(staticEnd);
+            if (level.course!=0) textures[0]=image(Skies[0],true);
+            level.loadWorld(*drive.scene,uploader(blit));
+            drive.scene.reset();
+        }
+        [blit endEncoding];
+        check(commands);
+    }
+#endif
+
     id<MTLCommandBuffer> encode(const Game& game, Texture surface)
     {
-        circuit(game.track());
         const int w = int(surface.width), h = int(surface.height);
+#ifdef DGP_WORLD
+        updateDistrict(game);
+        if (game.page == Page::World)
+        {
+            auto commands = [queue commandBuffer];
+            auto* pass = [MTLRenderPassDescriptor renderPassDescriptor];
+            pass.colorAttachments[0].texture = surface;
+            pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+            pass.colorAttachments[0].storeAction = MTLStoreActionStore;
+            auto encoder = [commands renderCommandEncoderWithDescriptor:pass];
+            overlayPass(encoder,game,{},nullptr,w,h);
+            [encoder endEncoding];
+            return commands;
+        }
+        if (!game.street())
+#endif
+            circuit(game.track());
         resize(w,h,game);
         auto commands = [queue commandBuffer];
         if (!commands) throw std::runtime_error("Could not acquire a Metal command buffer");
@@ -311,16 +377,7 @@ struct Renderer::Impl
             [encoder setFragmentTexture:scene atIndex:0];
             [encoder setFragmentBytes:&frame length:sizeof(frame) atIndex:1];
             [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
-            if (i == count-1)
-            {
-                ui.draw(game,w,h,cars,views);
-                [encoder setViewport:MTLViewport{0,0,double(w),double(h),0,1}];
-                [encoder setRenderPipelineState:overlay];
-                [encoder setFragmentTexture:glyphs atIndex:0];
-                [encoder setFragmentTexture:logo atIndex:1];
-                [encoder setVertexBuffer:stage(ui.vertices) offset:0 atIndex:0];
-                [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:ui.vertices.size()];
-            }
+            if (i == count-1) overlayPass(encoder,game,cars,views,w,h);
             [encoder endEncoding];
         }
         return commands;

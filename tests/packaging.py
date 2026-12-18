@@ -271,7 +271,7 @@ class Packaging(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][:2], ["/usr/bin/arch", "-x86_64"])
 
     def test_windows_edition_requires_system_libraries_and_static_runtime(self):
-        imports = "  D3D11.dll\n  xaudio2_9.dll\n  XINPUT1_4.dll\n  WS2_32.dll\n  KERNEL32.dll\n"
+        imports = "  D3D11.dll\n  xaudio2_9.dll\n  XINPUT1_4.dll\n  WS2_32.dll\n  KERNEL32.dll\n  WINHTTP.dll\n  gdiplus.dll\n"
         build_windows.check_imports(imports)
         build_windows.check_imports(imports.replace("  xaudio2_9.dll\n", ""))
         for unexpected in ("MSVCP140.dll", "VCRUNTIME140_1.dll", "plugin.dll"):
@@ -294,6 +294,9 @@ class Packaging(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "lap"):
                 build_windows.check_game(exe, checks)
             self.assertEqual(run.call_args.args[0], [exe, "--check", checks])
+            run.return_value.stdout += "DGP WINDOWS WARP LAP PASSED: 35.171 s, 69 offscreen frames\n"
+            with self.assertRaisesRegex(RuntimeError, "Incomplete Windows diagnostics"):
+                build_windows.check_game(exe, checks)
             with self.assertRaisesRegex(RuntimeError, "preview"):
                 build_windows.check_frames(checks)
 

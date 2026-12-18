@@ -2,6 +2,7 @@
 #ifdef DGP_D3D11
 #define mix lerp
 #define powr pow
+#define fract frac
 #define TILE(tex, coords) tex.Sample(tiled, coords)
 #define SCENE(coords) scene.SampleLevel(linearSampler, coords, 0)
 #define BODY_Z o.model[2][3]
@@ -170,7 +171,11 @@ fragment half4 worldColor(Fragment frag [[stage_in]], constant Frame& f [[buffer
     {
         float3 patina = TILE(veil,uv).rgb;
         color *= 0.24+0.69*patina.b+0.19*patina.g;
+#ifdef DGP_WORLD
+        rough = f.course == 3 ? (rain ? 0.55 : 0.8) : (rain ? 0.34 : 0.58);
+#else
         rough = rain ? 0.34 : 0.58;
+#endif
         metal = 0.16;
     }
     else if (kind == Terrain)
@@ -204,6 +209,51 @@ fragment half4 worldColor(Fragment frag [[stage_in]], constant Frame& f [[buffer
         rough = 0.24;
         light = 2.24;
     }
+#ifdef DGP_WORLD
+    else if (kind == Facade)
+    {
+        // UV units are actual storeys and facade bays, not a fixed texture
+        // stretched over an entire outline. Fade mullions below pixel size.
+        bool tower = color.b > color.r * 1.05;
+        float2 cell = fract(uv);
+        float2 clipBay = abs(cell-0.5);
+        float2 aa = clamp(fwidth(uv),float2(0.006,0.006),float2(0.23,0.23));
+        float2 halfSize = tower ? float2(0.478,0.41) : float2(0.315,0.335);
+        if (uv.y < 1.04) halfSize = float2(0.425,0.38);
+        float2 aperture = 1-smoothstep(halfSize-aa,halfSize+aa,clipBay);
+        float pane = aperture.x*aperture.y*smoothstep(-0.1f,0.16f,uv.y);
+        float variance = fract(sin(dot(floor(uv),float2(23.187,77.327)))*1193.7);
+        float3 ray = reflect(-v,n);
+        float3 reflected = panorama(sky,ray,f,1.2);
+        float3 glazing = mix(float3(0.017,0.026,0.037),min(reflected,float3(1.2,1.2,1.2)),
+                             (tower ? 0.33 : 0.125)*smoothstep(-0.08f,0.59f,-v.z));
+        float floorShade = fract(sin(floor(uv.y)*17.13)*3904.0);
+        float cover = smoothstep(0.04f,0.55f,ray.z+0.18*sin(17*ray.y+13*ray.x));
+        glazing *= (0.62+0.42*variance)*(0.71+0.29*floorShade)*(0.62+cover*0.48);
+        glazing *= tower ? 0.42+color*1.13 : float3(0.68,0.82,0.92);
+        if (variance<0.032) glazing = mix(glazing,float3(0.79,0.54,0.32),0.57);
+        if (variance>0.87) glazing=mix(glazing,float3(0.33,0.29,0.24),0.18);
+        float band = 1-smoothstep(0.405f,0.506f,clipBay.y);
+        float sill = smoothstep(halfSize.y-0.015,halfSize.y+0.014,clipBay.y);
+        color *= (0.53+0.47*band)*(0.54+0.46*smoothstep(0.f,5.f,uv.y));
+        color *= (0.88+0.23*TILE(veil,p.xy*0.015+float2(0,p.z*0.02)).g);
+        glazing *= 0.83+0.17*sill;
+        color = mix(color,glazing,pane);
+        light = pane*(tower?0.63:0.35);
+        rough = mix(0.73f,0.32f,pane);
+        metal = 0.17*pane;
+    }
+    else if (kind == Canopy)
+    {
+        float3 leaf = TILE(veil,uv*0.23).rgb;
+        float3 detail = TILE(tarMap,uv*0.16).rgb;
+        color *= 0.24 + leaf.g*0.81 + leaf.r*0.22 + detail.g*0.38;
+        n=normalize(n+float3(leaf.r-0.5,leaf.g-0.5,leaf.b-0.5)*1.21+(detail-0.5)*1.6);
+        light=0.21+0.33*saturate(-dot(n,f.sun.xyz));
+        rough=0.93;
+        metal=0;
+    }
+#endif
     else if (kind == Paint || kind == Glass)
     {
         if (rain)
@@ -253,6 +303,9 @@ fragment half4 worldColor(Fragment frag [[stage_in]], constant Frame& f [[buffer
         if (kind == Paint) coat = coat * 0.45 + fresnel(float3(0.046,0.046,0.046),nv)*0.68;
         if (kind == Glass) coat = mix(float3(0.081,0.118,0.165),float3(0.82,0.82,0.82),powr(1-nv,2.4f));
         if (kind == Road) coat *= wet * 0.88;
+#ifdef DGP_WORLD
+        if (kind == Facade) coat *= 0.23;
+#endif
         outColor += reflected * coat * (1 - rough*rough) * (0.42 + 0.58*sun);
     }
     if ((f.fixtureCount > 0 || f.carCount > 0) && distance < 95 && kind != Foliage && kind != Windows)

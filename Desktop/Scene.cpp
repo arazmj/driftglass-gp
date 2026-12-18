@@ -103,8 +103,10 @@ void Scene::mesh(const Upload& upload, Group& group, const dg::Mesh& data, Surfa
         {
             auto* v = data.vertices.data()+i;
             const Point p = v[0].pos;
-            const bool tile = data.vertices.size() > 28000 && std::hypot(p.x-100,p.y-200) < 520;
-            auto& vertices = chunks[tile ? std::pair{int(std::floor(p.x/96)),int(std::floor(p.y/96))} :
+            const bool tile = street ? data.vertices.size()>12000 :
+                                      data.vertices.size() > 28000 && std::hypot(p.x-100,p.y-200) < 520;
+            double cell = street ? 192 : 96;
+            auto& vertices = chunks[tile ? std::pair{int(std::floor(p.x/cell)),int(std::floor(p.y/cell))} :
                                             std::pair{-99,-99}];
             const Point face = (v[1].pos-p).cross(v[2].pos-p).unit();
             for (int j = 0; j < 3; ++j) vertices.push_back(vertex(v[j],face,kind));
@@ -150,7 +152,8 @@ void Scene::loadModels(const Upload& upload)
 
 void Scene::loadTrack(const dg::Track& track, const Upload& upload)
 {
-    if (course == track.id) return;
+    if (!street && course == track.id) return;
+    street = false;
     terrain.clear();
     for (auto& pair : signals) pair.clear();
     landmarks = dg::placeProps(track,assets.props[track.id],assets.props[3]);
@@ -168,6 +171,26 @@ void Scene::loadTrack(const dg::Track& track, const Upload& upload)
     for (int i = 0; i < 3; ++i) mesh(upload,signals[i],sceneData.signals[i],gpu::Signal);
     course = track.id;
 }
+
+#ifdef DGP_WORLD
+void Scene::loadWorld(const dg::Landscape& scene, const Upload& upload)
+{
+    street = true;
+    course = 0;
+    terrain.clear();
+    fixtures.clear();
+    landmarks.clear();
+    for (auto& group : signals) group.clear();
+    mesh(upload,terrain,scene.water,gpu::Water);
+    mesh(upload,terrain,scene.asphalt,gpu::Road);
+    mesh(upload,terrain,scene.stone,gpu::Terrain);
+    mesh(upload,terrain,scene.leaves,gpu::Canopy);
+    mesh(upload,terrain,scene.buildings,gpu::Facade);
+    mesh(upload,terrain,scene.panels,gpu::Printed);
+    mesh(upload,terrain,scene.signs,gpu::Sign);
+    for (const auto& section : scene.sections) mesh(upload,terrain,section,gpu::Structure);
+}
+#endif
 
 ViewSize viewSize(int w, int h, const Game& game, bool lowPower)
 {
@@ -192,7 +215,8 @@ std::vector<Draw> Scene::draws(gpu::Frame& f, const Game& game, const std::vecto
     const double sy = std::tan(lens.verticalFov*dg::Tau/720);
     const double sx = sy * size.width/size.height;
     const Point focus = lens.position + front*23;
-    const double yaw = dg::SunYaw*dg::Tau/360, angle = dg::SunElevation[course]*dg::Tau/360;
+    const double yaw = (street ? -131.0 : dg::SunYaw)*dg::Tau/360;
+    const double angle = (street ? 40. : dg::SunElevation[course])*dg::Tau/360;
     const Point sun{std::cos(angle)*std::cos(yaw),std::cos(angle)*std::sin(yaw),std::sin(angle)};
     f = {};
     f.projection = projection(lens.position,front,right,up,sx,sy);
@@ -202,7 +226,7 @@ std::vector<Draw> Scene::draws(gpu::Frame& f, const Game& game, const std::vecto
     f.up = vector(up*sy);
     f.light = lightProjection(focus,sun,size.shadow);
     f.sun = vector(sun);
-    f.course = course;
+    f.course = street ? 3 : course;
     f.weather = game.options.weather;
     f.shadows = 1;
     f.time = float(game.time);
@@ -211,8 +235,8 @@ std::vector<Draw> Scene::draws(gpu::Frame& f, const Game& game, const std::vecto
     const bool night = course == 2, rain = f.weather == 1;
     f.sunlight = linear(night ? 0xbad4ff : rain ? 0xe2efff : course == 1 ? 0xffbf85 : 0xffe7ca)
                  * (night ? 0.61f : 1.78f) * (rain ? 0.4f : 1.f);
-    f.fog = linear(night ? 0x29365e : rain ? 0x82929e : course == 1 ? 0xd09469 : 0x89afbf);
-    f.fog.w = f.weather == 2 ? 0.0098 : rain ? 0.0046 : 0.00143;
+    f.fog = linear(night ? 0x29365e : rain ? 0x82929e : course == 1 ? 0xd09469 : street ? 0x82a2ad : 0x89afbf);
+    f.fog.w = f.weather == 2 ? 0.0098 : rain ? 0.0046 : street ? 0.00048 : 0.00143;
     if (!fixtures.empty())
     {
         std::partial_sort(fixtures.begin(),fixtures.begin()+std::min<size_t>(6,fixtures.size()),fixtures.end(),
@@ -244,7 +268,7 @@ std::vector<Draw> Scene::draws(gpu::Frame& f, const Game& game, const std::vecto
             const auto center = pose.at(batch.center.x,batch.center.y,batch.center.z);
             const auto kind = ghost ? gpu::Ghost : batch.material;
             const bool visible = view.visible(center,batch.radius);
-            const bool casts = kind < gpu::Fence && kind != gpu::Water && kind != gpu::Windows &&
+            const bool casts = (kind < gpu::Fence || kind > gpu::Ghost) && kind != gpu::Water && kind != gpu::Windows &&
                                kind != gpu::Road && kind != gpu::Sign && (center-view.focus).length() < 105+batch.radius;
             if (!visible && !casts) continue;
             const dg::RGB tint = kind == gpu::Paint || kind == gpu::Signal ? paint : 0xffffff;
@@ -292,7 +316,7 @@ std::vector<Draw> Scene::draws(gpu::Frame& f, const Game& game, const std::vecto
                 std::min(1.,(car.speed-10)/46)*(skid ? 0.52 : 0.26));
     };
     for (const auto& car : cars) vehicle(car,false);
-    if (game.mode == dg::Mode::Trial && game.page == Page::Race && game.ghost.best)
+    if (!street && game.mode == dg::Mode::Trial && game.page == Page::Race && game.ghost.best)
     {
         const double t = game.race()->clock-cars[0].lapStart;
         const auto p = game.ghost.sample(t);

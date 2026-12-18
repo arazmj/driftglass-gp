@@ -76,7 +76,8 @@ struct Renderer::Impl
     Texture scene, multisample, offscreen;
     Target color, output;
     Depth zbuffer, sunDepth;
-    View textures[12], resolved, glyphs, logo;
+    View textures[12], resolved, glyphs, logo, atlas;
+    std::weak_ptr<world::District> district;
     Buffer frame, object, overlay;
     std::vector<Batch> buffers;
     size_t staticEnd = 0, overlayCapacity = 0;
@@ -371,7 +372,8 @@ struct Renderer::Impl
             ctx->OMSetDepthStencilState(alpha ? readDepth.Get() : writeDepth.Get(),0);
             ctx->OMSetBlendState(alpha ? blend.Get() : nullptr,nullptr,UINT_MAX);
             for (const auto& entry : list)
-                if (entry.lit && (entry.object.surface >= gpu::Fence) == alpha) draw(entry);
+                if (entry.lit && (entry.object.surface >= gpu::Fence && entry.object.surface <= gpu::Ghost) == alpha)
+                    draw(entry);
         }
         ctx->OMSetRenderTargets(1,output.GetAddressOf(),nullptr);
         ctx->OMSetBlendState(nullptr,nullptr,UINT_MAX);
@@ -384,7 +386,30 @@ struct Renderer::Impl
 
     void render(const Game& game)
     {
-        if (level.course != game.track().id)
+        if (game.world && game.world->map && district.lock()!=game.world->map)
+        {
+            constexpr int side=world::MapPixels;
+            auto bitmap=texture(display,side,side,D3D11_BIND_SHADER_RESOURCE);
+            ctx->UpdateSubresource(bitmap.Get(),0,nullptr,game.world->map->pixels.data(),side*4,0);
+            atlas=view(bitmap);
+            district=game.world->map;
+        }
+        if (game.page==Page::World)
+        {
+            ctx->OMSetRenderTargets(1,output.GetAddressOf(),nullptr);
+            ctx->RSSetState(raster.Get());
+            ui.draw(game,width,height,{},nullptr);
+            drawOverlay();
+            return;
+        }
+        if (game.street() && game.world->scene)
+        {
+            buffers.resize(staticEnd);
+            if (level.course!=0) textures[0]=image(Skies[0],true);
+            level.loadWorld(*game.world->scene,uploader());
+            game.world->scene.reset();
+        }
+        else if (!game.street() && (level.street || level.course!=game.track().id))
         {
             buffers.resize(staticEnd);
             textures[0] = image(Skies[game.track().id],true);
@@ -401,11 +426,17 @@ struct Renderer::Impl
             renderView(views[i],list,x,width*(i+1)/count-x);
         }
         ui.draw(game,width,height,cars,views);
+        drawOverlay();
+    }
+
+    void drawOverlay()
+    {
         viewport(0,width,height);
         pipeline(glyphVertex,glyphColor,glyphLayout);
         ctx->OMSetBlendState(blend.Get(),nullptr,UINT_MAX);
         ctx->PSSetShaderResources(13,1,glyphs.GetAddressOf());
         ctx->PSSetShaderResources(14,1,logo.GetAddressOf());
+        ctx->PSSetShaderResources(15,1,atlas.GetAddressOf());
         constexpr UINT stride = sizeof(gpu::OverlayVertex), offset = 0;
         if (overlayCapacity < ui.vertices.size())
         {

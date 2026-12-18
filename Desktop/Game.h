@@ -8,16 +8,26 @@
 #include <array>
 #include <filesystem>
 #include <string>
+#ifdef DGP_WORLD
+#include "WorldDrive.h"
+#endif
 
 namespace gp
 {
 using Inputs = std::array<dg::Controls, 2>;
-enum class Page { Home, Setup, Garage, Settings, Guide, Network, Connecting, Lobby, Race, Pause, Results, Replay };
+enum class Page { Home, Setup, Garage, Settings, Guide, Network, Connecting, Lobby, Race, Pause, Results, Replay
+#ifdef DGP_WORLD
+    , World
+#endif
+};
 enum class Button
 {
     Circuit, Trial, Split, Network, Garage, Settings, Guide, Quit, Start, Course, Laps, Level, Weather,
     Car, Paint, Car2, Paint2, Name, Music, Sound, Automatic, Camera, Motion, Detail, Fullscreen,
     Host, Join, IP, Launch, Leave, Resume, Restart, Rematch, Watch, Change, Home, Back
+#ifdef DGP_WORLD
+    , World, FindCity, PointA, PointB, Swap, Sample, Credits, Location, Reload
+#endif
 };
 enum class Key { Up, Down, Left, Right, Enter, Back, Delete, Pause, Camera, Camera2, Recover, Recover2 };
 
@@ -60,6 +70,13 @@ public:
     bool split() const;
     bool driving() const { return page == Page::Race || page == Page::Replay; }
     bool editing() const { return edit != Button::Back; }
+#ifdef DGP_WORLD
+    std::unique_ptr<world::Drive> world;
+    bool street() const { return race() && race()->track.open(); }
+    bool searching() const { return page == Page::World && world->panel == world::Panel::Search; }
+    void startDrive();
+    friend struct world::Drive;
+#endif
 
     Page page = Page::Home;
     dg::Mode mode = dg::Mode::Circuit;
@@ -88,7 +105,7 @@ private:
     intptr_t socketFD = -1;
     int cue = 4;
     dg::Phase previous = dg::Phase::Offline;
-    void open(Page next, int focus = 0);
+    void open(Page next, int focus = -1);
     void back();
     void start();
     void grid();

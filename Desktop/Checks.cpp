@@ -46,7 +46,7 @@ void localChecks(const fs::path& profile)
     click(game,Button::Detail);
     click(game,Button::Motion);
     game.key(Key::Back);
-    game.select(0);
+    game.select(int(std::find(game.rows.begin(),game.rows.end(),Button::Circuit)-game.rows.begin()));
     game.key(Key::Down);
     game.key(Key::Enter);
     require(game.mode == dg::Mode::Trial && game.page == Page::Setup,"Time trial navigation");

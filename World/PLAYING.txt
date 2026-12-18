@@ -1,0 +1,106 @@
+DRIFTGLASS GP   /   2.0 ALPHA 4   /   WORLD DRIVE
+
+Check the ZIP against the published SHA-256. Extract the whole ZIP to
+a new folder. Close older copies before starting the new game.
+
+Apple Silicon: open Driftglass GP World Drive.app (arm64).
+Intel Mac: open Driftglass GP Intel.app (x86_64).
+Both require macOS 13 or newer and a Metal-capable GPU. The apps are
+ad-hoc signed, not notarized by Apple. Follow your Mac's security policy.
+
+Windows 10/11 x64: choose Extract All, then open DriftglassGP.exe.
+Keep Data beside the EXE. Requires Direct3D 11 feature level 11.0.
+This preview is unsigned. Follow your PC's security policy.
+
+These standalone packages do not require Unreal Engine or a launcher.
+World Drive is solo. Split screen and LAN use the three original circuits.
+
+FIRST DRIVE
+Press Return/Enter on World Drive, then on Drive Route. Austin, Texas
+opens offline with A on South Congress Avenue and B just before 11th.
+Cross Lady Bird Lake, then head north toward the Capitol. Hold W to
+accelerate, A and D to steer, S to brake. The clock stops at B.
+
+PLAN YOUR OWN ROUTE
+* Click a bright street for A, then another for B. The pins snap within
+  48 metres. Select A or B to move just one pin. Drag the map to pan,
+  scroll to zoom or use +, - and FIT. Swap reverses the request; it may
+  find a different road or fail because of one-way travel.
+* Change Location immediately lists Austin, London, Tokyo, Sydney,
+  Paris, Sao Paulo, Cape Town and Mexico City. Click a city or use
+  Up/Down and Return. Austin, Texas is bundled for offline play.
+* For another city, just start typing its name in Latin letters.
+  Check the region and country, or paste "latitude, longitude" with
+  Cmd-V on Mac or Ctrl-V on Windows, e.g. 51.50853, -0.12574.
+  Latitude range -85 to 85. Use Delete on Mac or Backspace on Windows
+  to clear the text and restore the eight suggestions. Browsing and
+  typing stay offline. Esc cancels. No GPS or automatic lookup.
+* Austin Bridge Run restores the sample. On other maps choose both
+  pins before starting. Runs are 120 m to 7 km within a small district,
+  not free roam or long-distance navigation. Bright streets can still
+  be disconnected. Try a different road or select closer points.
+  On long or dense routes, the game may simplify roadside scenery to
+  fit in memory. This keeps the same streets, turns and finish line.
+* Example: click London, United Kingdom. Zoom out for the Thames. Select the
+  east end of Westminster Bridge for A, then Whitehall to the north of
+  Parliament Square for B. Traffic direction can change the route.
+* Non-bundled areas need the Internet on first use. Only tile identifiers
+  are requested, never the text you entered or your A/B choices.
+  Providers also see your network IP, as with any web request. Four
+  OpenFreeMap tiles cover up to about 4.9 km per side at the equator,
+  4.2 km at Austin; less farther north or south. Up to four public
+  elevation tiles are used when available. FLAT means no elevation.
+  Six recent downloads are kept locally. Use Reload first result online
+  to refresh a saved area. Network access is optional, with no API key,
+  account or purchase. See MAP-DATA.txt for providers and licences.
+
+ON THE STREET
+* The selected street corridor guides you through the route, with
+  steering, curb impacts, drifting, boost and recovery. Brake before
+  tight turns and steer into them; missing a turn costs speed. Hold
+  A or D in the indicated direction and accelerate if you stop.
+  The map is north-up. The cyan chevrons follow your course.
+  The time and distance remaining replace circuit laps. Best time is
+  retained during repeat runs of this route, not after changing routes.
+* Choose a car and paint in Garage before entering World Drive. Clear,
+  rain and mist change appearance only. C cycles chase, high and bonnet
+  cameras. R recovers. Esc or P pauses. Choose Drive Again to restart,
+  Change Route to return to the map, or Main Menu for the original game.
+* World Drive is solo. The original circuit, time trial with saved
+  ghosts, split screen, LAN and replays are separate modes. No live
+  traffic, GPS, street photos, destination guidance or turn-restriction
+  database. Open map data can be incomplete. Lane counts, facade
+  materials, street furniture, vegetation, heights and slopes are
+  approximations. This is a closed-course game, not real-world guidance.
+
+CONTROLS               Driver 1        Driver 2        Gamepad
+Steer                  A / D           Left / Right    Left stick
+Throttle / brake       W / S           Up / Down       RT / LT
+Drift                  Space           Comma           A
+Boost                  Shift           Period          X
+Camera                 C               M               Y
+Recover                R               Slash           B
+Race menu              Esc or P        Esc or P        Menu
+
+Single-player also accepts the arrows. Hold drift while steering at
+speed for half a second, then release. Arrows/WASD navigate menus,
+Return/Enter selects, Esc backs out, F11 toggles fullscreen.
+Cmd-Q quits on Mac; Alt-F4 quits on Windows. Windows uses XInput.
+Use mouse/trackpad for pins and the keyboard to enter locations.
+
+Circuit LAN: one driver per computer, 2-8 matching builds, trusted private
+IPv4 network. Host a race, share the host's LAN IPv4, then Join by IP.
+Allow local network access if prompted and retry. UDP 28472 must be
+reachable. The host starts and controls rematches; LAN does not pause.
+Use the same build on each computer. Mixed-platform play is unverified.
+Original replays: Return pauses, Left/Right seek, Up/Down switch driver,
+C changes playback speed, Esc returns. Split is local two-player.
+
+Profiles and saved ghosts:
+  Apple Silicon: ~/Library/Application Support/Driftglass GP World Drive/
+  Intel Mac:     ~/Library/Application Support/Driftglass GP Intel/
+  Windows:       %LOCALAPPDATA%\Driftglass GP\
+Downloaded districts are in the profile's Offline folder. Unreal and
+the older 1.0 version have separate saves. The original project is MIT;
+third-party geographic data have separate terms in MAP-DATA.txt.
+Project and source: https://github.com/arazmj/driftglass-gp

@@ -60,6 +60,7 @@ class Race
 {
 public:
     Race(Setup setup, Mode mode, const std::vector<Driver>& drivers);
+    Race(const Track& route, const Driver& driver, int weather);
     Setup setup;
     Mode mode;
     Track track;

@@ -5,6 +5,8 @@
 
 namespace gp
 {
+constexpr dg::RGB Ink = 0x070e1f, Card = 0x152039, Ice = 0xf6f9ff, Muted = 0xb2c4db;
+constexpr dg::RGB Mint = 0x55f2de, Lime = 0xe1ff53, Orange = 0xff926d;
 struct Hit
 {
     int row = -1, direction = 0;
@@ -24,7 +26,7 @@ private:
     static constexpr float sizes[]{42,108};
     static constexpr float rowHeight(float size) { return size*1.3f+8; }
     struct Glyph { float u, v, width, advance; };
-    Glyph glyphs[2][95]{};
+    Glyph glyphs[2][96]{};
     struct Row { float x, y, w, h; bool adjustable; };
     std::vector<Row> targets;
     float w = 1440, h = 810, origin = 0, screenWidth = 1440;
@@ -37,6 +39,12 @@ private:
               float alignment = 0, bool italic = false);
     void map(const dg::Track& track, float x, float y, float size, const dg::Race* race, int seat);
     void menu(const Game& game);
+#ifdef DGP_WORLD
+    void worldMenu(const Game& game);
+    void worldHud(const Game& game, const dg::Car& car, const gpu::Frame& frame);
+    void roadMap(const Game& game, world::PanelRect area, const dg::Car* car);
+    void credit(float x, float y, float maxWidth, float alignment = 0);
+#endif
     void hud(const Game& game, int player, const std::vector<dg::Car>& cars, const gpu::Frame& frame);
 };
 }

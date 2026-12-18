@@ -75,10 +75,16 @@ vertex Glyph glyphVertex(device const OverlayVertex* vertices [[buffer(0)]], uin
 }
 
 fragment half4 glyphColor(Glyph in [[stage_in]], texture2d<half> atlas [[texture(0)]],
+#ifdef DGP_WORLD
+                          texture2d<half> district [[texture(2)]],
+#endif
                           texture2d<half> logo [[texture(1)]])
 {
     half4 color = in.color;
     if (in.image == 1) color.a *= atlas.sample(linearSampler,in.uv).r;
     if (in.image == 2) color *= logo.sample(linearSampler,in.uv);
+#ifdef DGP_WORLD
+    if (in.image == 3) color *= district.sample(linearSampler,in.uv);
+#endif
     return color;
 }

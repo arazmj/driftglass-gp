@@ -21,10 +21,11 @@ std::vector<uint8_t> Overlay::buildAtlas()
         const float size = sizes[face];
         auto font = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem,size,nullptr);
         if (!font) { CGContextRelease(ctx); throw std::runtime_error("System font unavailable"); }
-        for (UniChar code = 32; code <= 126; ++code)
+        for (UniChar code = 32; code <= 127; ++code)
         {
             CGGlyph glyph = 0;
-            CTFontGetGlyphsForCharacters(font,&code,&glyph,1);
+            const UniChar ch = code==127 ? 0x00a9 : code;
+            CTFontGetGlyphsForCharacters(font,&ch,&glyph,1);
             CGSize advance;
             CTFontGetAdvancesForGlyphs(font,kCTFontOrientationHorizontal,&glyph,&advance,1);
             int width = int(std::ceil(advance.width))+14;

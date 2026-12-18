@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
@@ -22,11 +23,24 @@ MINIMUM = "13.0"
 XCRUN = ["xcrun", "--sdk", "macosx"]
 
 
-def metadata():
+@dataclass(frozen=True)
+class MacGame:
+    title: str = APP
+    name: str = NAME
+    identifier: str = IDENTIFIER
+    arch: str = "x86_64"
+    flags: tuple = ()
+    sources: tuple = ()
+    notices: tuple = (ROOT / "LICENSE", ROOT / "Intel/PLAYING.txt")
+    extra: tuple = ()
+
+
+def metadata(game=MacGame()):
     return {
-        "CFBundlePackageType": "APPL", "CFBundleIdentifier": IDENTIFIER, "CFBundleExecutable": NAME,
-        "CFBundleName": APP, "CFBundleDisplayName": APP, "CFBundleIconFile": "Game.icns",
-        "CFBundleVersion": "3", "CFBundleShortVersionString": "2.0.0", "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundlePackageType": "APPL", "CFBundleIdentifier": game.identifier, "CFBundleExecutable": game.name,
+        "CFBundleName": game.title, "CFBundleDisplayName": game.title, "CFBundleIconFile": "Game.icns",
+        "CFBundleVersion": "4" if game.extra else "3",
+        "CFBundleShortVersionString": "2.0.0", "CFBundleInfoDictionaryVersion": "6.0",
         "LSMinimumSystemVersion": MINIMUM, "LSApplicationCategoryType": "public.app-category.racing-games",
         "NSHighResolutionCapable": True, "NSPrincipalClass": "NSApplication",
         "NSLocalNetworkUsageDescription": "Driftglass GP connects to friends on your LAN to host and join races.",
@@ -50,24 +64,28 @@ def icon(work, resources):
                    check=True, stdout=subprocess.DEVNULL)
 
 
-def build(work, folder):
+def build(work, folder, game=MacGame()):
     encoder = os.environ.get("FFMPEG") or shutil.which("ffmpeg")
     if not encoder:
         raise RuntimeError("Install ffmpeg or set FFMPEG to the build-time audio converter.")
-    app = folder / f"{APP}.app"
+    app = folder / f"{game.title}.app"
     contents = app / "Contents"
     resources = contents / "Resources"
-    binary = contents / "MacOS" / NAME
+    binary = contents / "MacOS" / game.name
     binary.parent.mkdir(parents=True)
     (resources / "Music").mkdir(parents=True)
     (resources / "Models").mkdir()
-    (contents / "Info.plist").write_bytes(plistlib.dumps(metadata()))
+    (contents / "Info.plist").write_bytes(plistlib.dumps(metadata(game)))
     for name in MODELS:
         shutil.copyfile(f"Content/Models/{name}.obj", resources / f"Models/{name}.obj")
     textures(resources)
-    for source in (ROOT / "LICENSE", ROOT / "Intel/PLAYING.txt"):
+    for source in game.notices:
         shutil.copyfile(source, folder / source.name)
         shutil.copyfile(source, resources / source.name)
+    for source, relative in game.extra:
+        target = resources / relative
+        target.parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(source, target)
     icon(work, resources)
     for i, (song, _, _) in enumerate(SONGS):
         subprocess.run([encoder, "-nostdin", "-v", "error", "-i", f"Art/Music/{song}.ogg",
@@ -76,81 +94,89 @@ def build(work, folder):
 
     target = f"-mmacosx-version-min={MINIMUM}"
     air = work / "Track.air"
-    subprocess.run([*XCRUN, "metal", "-std=macos-metal2.3", target, "-Wall", "-Werror",
+    subprocess.run([*XCRUN, "metal", "-std=macos-metal2.3", target, "-Wall", "-Werror", *game.flags,
                     "-c", "Intel/Track.metal", "-o", air], check=True)
     subprocess.run([*XCRUN, "metallib", air, "-o", resources / "default.metallib"], check=True)
     frameworks = ["AppKit", "Metal", "MetalKit", "QuartzCore", "CoreText", "CoreGraphics",
                   "ImageIO", "GameController", "AVFoundation", "Foundation"]
-    subprocess.run([*XCRUN, "clang++", "-arch", "x86_64", target, "-std=c++20", "-fobjc-arc", "-O2",
+    subprocess.run([*XCRUN, "clang++", "-arch", game.arch, target, "-std=c++20", "-fobjc-arc", "-O2",
                     "-Wall", "-Wextra", "-Werror", "-fvisibility=hidden", "-Wl,-dead_strip",
                     f"-ffile-prefix-map={ROOT}=DriftglassGP", "-I", SIM, "-I", "Desktop",
                     *sorted(SIM.glob("*.cpp")), *sorted(Path("Desktop").glob("*.cpp")),
-                    *sorted(Path("Intel").glob("*.mm")), *[v for lib in frameworks for v in ("-framework", lib)],
+                    *sorted(Path("Intel").glob("*.mm")), *game.flags, *game.sources,
+                    *[v for lib in frameworks for v in ("-framework", lib)],
                     "-o", binary], check=True)
     subprocess.run([*XCRUN, "strip", "-S", "-x", binary], check=True)
     binary.chmod(0o755)
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
 
 
-def validate(folder):
+def validate(folder, game=MacGame()):
     check_payload(folder)
     check_local_paths(folder)
-    app = folder / f"{APP}.app"
+    app = folder / f"{game.title}.app"
     contents = app / "Contents"
     resources = contents / "Resources"
-    exe = contents / "MacOS" / NAME
+    exe = contents / "MacOS" / game.name
     require_file(exe, executable=True)
-    if plistlib.loads((contents / "Info.plist").read_bytes()) != metadata():
-        raise RuntimeError("Malformed Intel application metadata")
-    for source in (ROOT / "LICENSE", ROOT / "Intel/PLAYING.txt"):
+    if plistlib.loads((contents / "Info.plist").read_bytes()) != metadata(game):
+        raise RuntimeError("Malformed application metadata")
+    for source in game.notices:
         for base in (folder, resources):
             if (base / source.name).read_bytes() != source.read_bytes():
-                raise RuntimeError(f"Incorrect {source.name} in Intel archive")
-    data = ["Game.icns", "Wordmark.png", "default.metallib", "LICENSE", "PLAYING.txt",
+                raise RuntimeError(f"Incorrect {source.name} in game archive")
+    for source, relative in game.extra:
+        if (resources / relative).read_bytes() != source.read_bytes():
+            raise RuntimeError(f"Incorrect {relative} in game archive")
+    data = ["Game.icns", "Wordmark.png", "default.metallib", *(p.name for p in game.notices),
+            *(relative for _, relative in game.extra),
             *(f"Music/{i}.m4a" for i in range(len(SONGS))), *(f"Models/{n}.obj" for n in MODELS),
             *(f"{n}.png" for n in SURFACES)]
     for item in data:
         require_file(resources / item)
-    allowed = {folder / "LICENSE", folder / "PLAYING.txt", contents / "Info.plist", exe,
+    allowed = {*(folder / p.name for p in game.notices), contents / "Info.plist", exe,
                contents / "_CodeSignature/CodeResources", *(resources / item for item in data)}
     if any(p.is_symlink() or (p.is_file() and p not in allowed) for p in folder.rglob("*")):
-        raise RuntimeError("Unexpected Intel package contents")
-    check_executable(exe)
+        raise RuntimeError("Unexpected Mac package contents")
+    check_executable(exe, game.arch)
     subprocess.run(["codesign", "--verify", "--deep", "--strict", app], check=True)
     return exe
 
 
-def check_executable(exe):
-    if subprocess.check_output([*XCRUN, "lipo", "-archs", exe], text=True).split() != ["x86_64"]:
-        raise RuntimeError("The game must be a thin Intel x86_64 executable")
+def check_executable(exe, arch="x86_64"):
+    if subprocess.check_output([*XCRUN, "lipo", "-archs", exe], text=True).split() != [arch]:
+        raise RuntimeError(f"The game must be a thin {arch} executable")
     version = subprocess.check_output([*XCRUN, "vtool", "-show-build", exe], text=True)
     if not re.search(rf"\bminos\s+{re.escape(MINIMUM)}(?:\.0)?\s", version):
-        raise RuntimeError("Unexpected Intel deployment target")
+        raise RuntimeError("Unexpected Mac deployment target")
     dependencies = subprocess.check_output([*XCRUN, "otool", "-L", exe], text=True).splitlines()[1:]
     if not dependencies or not all(s.strip().startswith(("/System/Library/", "/usr/lib/")) for s in dependencies):
-        raise RuntimeError("Non-system library dependency in Intel game")
+        raise RuntimeError("Non-system library dependency in Mac game")
 
 
-def check_zip(archive):
+def check_zip(archive, name=ARCHIVE):
     require_file(archive)
-    sidecar = archive.with_name(ARCHIVE + ".sha256")
-    if archive.name != ARCHIVE or sidecar.read_text("ascii") != f"{checksum(archive)}  {ARCHIVE}\n":
-        raise RuntimeError("Intel archive name or SHA-256 mismatch")
+    sidecar = archive.with_name(name + ".sha256")
+    if archive.name != name or sidecar.read_text("ascii") != f"{checksum(archive)}  {name}\n":
+        raise RuntimeError("Mac archive name or SHA-256 mismatch")
     with ZipFile(archive) as zipped:
         for item in zipped.infolist():
             path = Path(item.filename)
             if path.is_absolute() or ".." in path.parts or (item.external_attr >> 16) & 0o170000 == 0o120000:
-                raise RuntimeError("Non-portable path in Intel ZIP")
+                raise RuntimeError("Non-portable path in Mac ZIP")
         if zipped.testzip():
-            raise RuntimeError("Damaged Intel ZIP")
+            raise RuntimeError("Damaged Mac ZIP")
 
 
-def check_game(exe, mode, directory):
-    task = subprocess.run(["/usr/bin/arch", "-x86_64", exe, f"--{mode}-check", directory],
+def check_game(exe, mode, directory, arch="x86_64", *, world=False):
+    edition = "INTEL" if arch == "x86_64" else "ARM64"
+    task = subprocess.run(["/usr/bin/arch", "-" + arch, exe, f"--{mode}-check", directory],
                           check=True, text=True, stdout=subprocess.PIPE, timeout=420)
-    if f"DGP INTEL {mode.upper()} CHECK PASSED" not in task.stdout:
-        raise RuntimeError(f"No Intel {mode} completion marker")
-    if mode == "metal" and not re.search(r"DGP INTEL METAL LAP PASSED: [1-9]\d*\.\d{3} s, [1-9]\d+ offscreen frames",
+    if f"DGP {edition} {mode.upper()} CHECK PASSED" not in task.stdout:
+        raise RuntimeError(f"No {edition} {mode} completion marker")
+    if world and "WORLD DRIVE CPU PASSED" not in task.stdout:
+        raise RuntimeError("Missing World Drive map and long route check")
+    if mode == "metal" and not re.search(rf"DGP {edition} METAL LAP PASSED: [1-9]\d*\.\d{{3}} s, [1-9]\d+ offscreen frames",
                                          task.stdout):
         raise RuntimeError("Metal race did not finish")
     print(task.stdout, end="")

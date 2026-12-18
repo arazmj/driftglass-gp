@@ -7,10 +7,12 @@ namespace gp
 {
 namespace
 {
-constexpr dg::RGB Ink = 0x070e1f, Card = 0x152039, Ice = 0xf6f9ff, Muted = 0xb2c4db;
-constexpr dg::RGB Mint = 0x55f2de, Lime = 0xe1ff53, Orange = 0xff926d;
-#ifdef _WIN32
-constexpr const char* Edition = "WINDOWS   /   DX11";
+#if defined(_WIN32)
+constexpr const char* Edition = "ALPHA 4   /   WINDOWS DX11";
+#elif defined(__arm64__)
+constexpr const char* Edition = "ALPHA 4   /   APPLE SILICON";
+#elif defined(DGP_WORLD)
+constexpr const char* Edition = "ALPHA 4   /   INTEL METAL";
 #else
 constexpr const char* Edition = "INTEL MAC    /    METAL";
 #endif
@@ -61,7 +63,7 @@ void Overlay::text(std::string value, float x, float y, float size, dg::RGB colo
 {
     int face = size >= 38;
     const float base = sizes[face];
-    auto glyph = [&](unsigned char c) { return glyphs[face][(c >= 32 && c <= 126 ? c : '?')-32]; };
+    auto glyph = [&](unsigned char c) { return glyphs[face][(c >= 32 && c <= 127 ? c : '?')-32]; };
     float width = 0;
     for (char c : value) width += glyph(c).advance;
     float scale = size/base;
@@ -124,6 +126,9 @@ Hit Overlay::hit(float x, float y) const
 
 void Overlay::menu(const Game& game)
 {
+#ifdef DGP_WORLD
+    if (game.page == Page::World || game.street()) { worldMenu(game); return; }
+#endif
     using B = Button;
     const auto page = game.page;
     const bool results = page == Page::Results;
@@ -289,35 +294,43 @@ void Overlay::menu(const Game& game)
                 "Two local drivers. Six computer rivals.","Host a private race or join by IP address.",
                 "Choose your car, paint and callsign.","Adjust graphics, driving assists and audio.",
                 "Keyboard, gamepad and race techniques.","Close Driftglass GP."};
+#ifdef DGP_WORLD
+            text(game.cursor ? hints[game.cursor-1] : "Choose real streets and race from A to B.",67,top+722,18,Muted,511);
+#else
             text(hints[game.cursor],67,top+722,18,Muted,511);
+#endif
         }
         if (page == Page::Setup) text("Hold a drift for half a second, then release for boost.",67,top+722,18,Muted,509);
         if (page == Page::Settings && game.rows[game.cursor] == B::Detail)
             text(std::array{"Scales the scene to suit your display and GPU.","Full resolution. Higher GPU load.",
                             "Lighter on older GPUs. Text stays sharp."}[game.detail],67,top+722,18,Muted,509);
     }
+    float rowHeight = game.rows.size() > 8 ? 48 : 54;
     for (int i = 0; i < int(game.rows.size()); ++i)
     {
         Button action = game.rows[i];
         bool active = i == game.cursor;
         auto val = game.value(action);
         const bool adjustable = !val.empty() && action != B::Name && action != B::IP;
-        targets.push_back({x,y,width,54,adjustable});
+        targets.push_back({x,y,width,rowHeight,adjustable});
         auto fg = active ? Ink : Ice;
-        box(x,y,width,54,active ? Lime : Card,active ? 1 : 0.95);
-        if (active) box(x-10,y,5,54,Lime);
+        box(x,y,width,rowHeight,active ? Lime : Card,active ? 1 : 0.95);
+        if (active) box(x-10,y,5,rowHeight,Lime);
         std::string title = paused && action == B::Restart ? "Restart race" :
                             page == Page::Connecting ? "Cancel" : caption(action);
-        if (home) text("0"+std::to_string(i+1),x+22,y+27,16,active ? Ink : Muted);
-        text(upper(title),x+(home ? 73 : 22),y+27,22,fg,val.empty() ? width-139 : 183);
+        if (home) text("0"+std::to_string(i+1),x+22,y+rowHeight/2,16,active ? Ink : Muted);
+        text(upper(title),x+(home ? 73 : 22),y+rowHeight/2,22,fg,val.empty() ? width-139 : 183);
+#ifdef DGP_WORLD
+        if (action == B::World) text("SOLO   /   MAPS",x+width-71,y+rowHeight/2,15,active ? Ink : Mint,149,1);
+#endif
         if (adjustable)
         {
             text("<",x+width*0.47f,y+27,21,fg);
             text(">",x+width-34,y+27,21,fg);
         }
         if (!val.empty()) text(val,x+width*0.708f,y+27,20,active ? Ink : Mint,201,0.5);
-        else if (active) text(">>",x+width-31,y+27,18,fg,0,0.5);
-        y += 63;
+        else if (active) text(">>",x+width-31,y+rowHeight/2,18,fg,0,0.5);
+        y += rowHeight+9;
     }
     box(0,h-54,w,54,Ink,0.98);
     text(game.editing() ? "TYPE   EDIT      /      RETURN   APPLY      /      ESC   CANCEL      /      BACKSPACE   DELETE" :
@@ -381,6 +394,17 @@ void Overlay::hud(const Game& game, int player, const std::vector<dg::Car>& cars
             text(other.driver.name,x+3,y,15,Ice,115,0.5);
         }
     }
+    slant(w-288,h-154,260,125,Ink,0.92);
+    char kmh[16];
+    snprintf(kmh,sizeof kmh,"%03d",int(std::round(car.speed*3.6)));
+    text(kmh,w-247,h-107,64,Ice,138,0,true);
+    text("KM/H",w-107,h-93,16,Muted);
+    text("BOOST",w-257,h-59,15,car.boosting ? Mint : accent);
+    for (int i = 0; i < 10; ++i)
+        slant(w-192+14*i,h-67,13,16,car.boost*10 > i ? (car.boosting ? Mint : accent) : 0x37475f);
+#ifdef DGP_WORLD
+    if (race.track.open()) { worldHud(game,car,frame); return; }
+#endif
     const auto order = race.standings();
     int rank = 1+int(std::find(order.begin(),order.end(),car.slot)-order.begin());
     const bool trial = race.mode == dg::Mode::Trial;
@@ -401,14 +425,6 @@ void Overlay::hud(const Game& game, int player, const std::vector<dg::Car>& cars
     box(w-diameter-82,25,diameter+56,diameter+66,Ink,0.86);
     map(race.track,mx,44+diameter/2,diameter,&race,car.slot);
     text("SECTOR  "+std::to_string((car.nextGate-1)%6+1)+" / 6",mx,diameter+70,14,Muted,117,0.5);
-    slant(w-288,h-154,260,125,Ink,0.92);
-    char kmh[16];
-    snprintf(kmh,sizeof kmh,"%03d",int(std::round(car.speed*3.6)));
-    text(kmh,w-247,h-107,64,Ice,138,0,true);
-    text("KM/H",w-107,h-93,16,Muted);
-    text("BOOST",w-257,h-59,15,car.boosting ? Mint : accent);
-    for (int i = 0; i < 10; ++i)
-        slant(w-192+14*i,h-67,13,16,car.boost*10 > i ? (car.boosting ? Mint : accent) : 0x37475f);
     tag(26,h-79,game.split() ? 94 : 260,game.split() ? "P"+std::to_string(player+1) :
         upper(dg::CourseNames[race.track.id]),accent);
     if (race.clock < 0.75)

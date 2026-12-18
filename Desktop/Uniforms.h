@@ -50,6 +50,9 @@ enum Surface : unsigned {
     Body=0, Paint=1, Glass=2, Rubber=3, Carbon=4, Alloy=5, Chrome=6, Lamp=7, Brake=8,
     Road=9, Water=10, Structure=11, Terrain=12, Foliage=13, Printed=14, Windows=15,
     Sign=16, Signal=17, Fence=18, Contact=19, Spray=20, Exhaust=21, Ghost=22
+#ifdef DGP_WORLD
+    , Facade=23, Canopy=24
+#endif
 #ifdef DGP_D3D11
 ;
 #else
