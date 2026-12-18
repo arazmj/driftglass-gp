@@ -11,6 +11,14 @@ namespace gp
 namespace
 {
 constexpr unsigned songRate = 48000;
+
+Microsoft::WRL::ComPtr<IXAudio2> createEngine()
+{
+    Microsoft::WRL::ComPtr<IXAudio2> engine;
+    check(XAudio2Create(engine.GetAddressOf(),0,XAUDIO2_DEFAULT_PROCESSOR),"XAudio2 failed");
+    return engine;
+}
+
 std::vector<int16_t> loadSong(int index)
 {
     std::ifstream in(resourcePath("Music/"+std::to_string(index)+".pcm"),std::ios::binary|std::ios::ate);
@@ -29,6 +37,23 @@ WAVEFORMATEX pcm(WORD channels, DWORD rate)
 }
 }
 
+void checkAudio()
+{
+    // Engine creation doesn't need the physical playback endpoint that
+    // CreateMasteringVoice requires. The SDK may resolve XAudio2 at runtime.
+    auto engine = createEngine();
+    require(engine && GetModuleHandleW(L"xaudio2_9.dll"),"Missing Windows XAudio2 2.9 runtime");
+    dg::Synth synth;
+    std::array<int16_t,2048> block{};
+    dg::Sound mix;
+    mix.speed = 43;
+    mix.driving = true;
+    synth.render(block,mix);
+    require(std::any_of(block.begin(),block.end(),[](int sample) { return std::abs(sample) > 128; }),
+            "Silent engine effects");
+    puts("XAudio2 2.9 initialized; synthesized race effects passed without an output device");
+}
+
 void checkSong(int index)
 {
     const auto samples = loadSong(index);
@@ -42,7 +67,7 @@ void checkSong(int index)
 
 struct Audio::Impl
 {
-    Microsoft::WRL::ComPtr<IXAudio2> engine;
+    Microsoft::WRL::ComPtr<IXAudio2> engine = createEngine();
     IXAudio2MasteringVoice* master = nullptr;
     IXAudio2SourceVoice *fx = nullptr, *music = nullptr;
     std::vector<int16_t> track;
@@ -82,7 +107,6 @@ struct Audio::Impl
 
 Audio::Audio() : impl(std::make_unique<Impl>())
 {
-    check(XAudio2Create(impl->engine.GetAddressOf(),0,XAUDIO2_DEFAULT_PROCESSOR),"XAudio2 failed");
     check(impl->engine->CreateMasteringVoice(&impl->master),"No sound device available");
     auto format = pcm(1,dg::Synth::Rate);
     check(impl->engine->CreateSourceVoice(&impl->fx,&format),"Cannot create the effects channel");

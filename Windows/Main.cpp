@@ -309,6 +309,7 @@ void diagnostics(const fs::path& root)
     auto frames = root / L"Frames", profile = root / L"Profile";
     require(fs::create_directories(root) && fs::create_directory(frames) && fs::create_directory(profile),
             "Select a new diagnostics directory");
+    checkAudio();
     cpuChecks(profile,checkSong);
     puts("DGP WINDOWS CPU CHECK PASSED: x64, 7 models, 3 circuits, 3 stereo soundtracks");
     Renderer renderer(true);

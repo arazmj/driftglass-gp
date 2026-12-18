@@ -9,6 +9,7 @@ namespace gp
 {
 void check(HRESULT result, const char* operation);
 fs::path profilePath();
+void checkAudio();
 void checkSong(int index);
 
 class Audio

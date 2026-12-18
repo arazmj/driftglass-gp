@@ -273,6 +273,7 @@ class Packaging(unittest.TestCase):
     def test_windows_edition_requires_system_libraries_and_static_runtime(self):
         imports = "  D3D11.dll\n  xaudio2_9.dll\n  XINPUT1_4.dll\n  WS2_32.dll\n  KERNEL32.dll\n"
         build_windows.check_imports(imports)
+        build_windows.check_imports(imports.replace("  xaudio2_9.dll\n", ""))
         for unexpected in ("MSVCP140.dll", "VCRUNTIME140_1.dll", "plugin.dll"):
             with self.assertRaisesRegex(RuntimeError, "Non-system"):
                 build_windows.check_imports(imports + "  " + unexpected + "\n")

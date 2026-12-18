@@ -78,13 +78,14 @@ def build(work, folder):
 
 def check_imports(report):
     libraries = set(re.findall(r"(?im)^\s*([\w.-]+\.dll)\s*$", report.lower()))
-    required = {"d3d11.dll", "xinput1_4.dll", "xaudio2_9.dll", "ws2_32.dll"}
-    allowed = required | {"kernel32.dll", "user32.dll", "gdi32.dll", "ole32.dll", "shell32.dll",
+    required = {"d3d11.dll", "xinput1_4.dll", "ws2_32.dll"}
+    allowed = required | {"kernel32.dll", "user32.dll", "gdi32.dll", "ole32.dll", "shell32.dll", "xaudio2_9.dll",
                           "iphlpapi.dll", "advapi32.dll", "bcrypt.dll", "windowscodecs.dll", "dxgi.dll"}
     if libraries - allowed:
         raise RuntimeError(f"Non-system or unexpected Windows runtime: {sorted(libraries - allowed)}")
     if required - libraries:
         raise RuntimeError(f"Missing Windows game libraries: {sorted(required - libraries)}")
+    return sorted(libraries)
 
 
 def extract(archive, destination):
@@ -146,7 +147,8 @@ def check_game(exe, directory):
     lap = re.search(r"DGP WINDOWS WARP LAP PASSED: (\d+\.\d{3}) s, (\d+) offscreen frames", task.stdout)
     if not lap or float(lap[1]) <= 20 or int(lap[2]) < 60:
         raise RuntimeError("Windows WARP race lap missing or incomplete")
-    markers = ["Loopback via game sockets:", "LAN rematch and host disconnect passed", "DGP WINDOWS CPU CHECK PASSED",
+    markers = ["XAudio2 2.9 initialized", "Loopback via game sockets:", "LAN rematch and host disconnect passed",
+               "DGP WINDOWS CPU CHECK PASSED",
                "D3D11 WARP, feature level 11.0", "DGP WINDOWS WARP CHECK PASSED", "hidden DXGI Present:",
                "DGP WINDOWS CHECK PASSED"]
     if not all(marker in task.stdout for marker in markers):
@@ -181,7 +183,7 @@ def main():
             sidecar.write_text(f"{checksum(archive)}  {ARCHIVE}\n", encoding="ascii", newline="\n")
         exe = extract(archive, tmp / "Extracted Game")
         imports = subprocess.check_output(["dumpbin", "/nologo", "/dependents", exe], text=True, errors="replace")
-        check_imports(imports)
+        print("Direct system imports:", ", ".join(check_imports(imports)))
         print("Verified PE32+ x64, system DLLs, original assets and notices. Starting the extracted game.", flush=True)
         check_game(exe, tmp / "Checks")
         if frames:
