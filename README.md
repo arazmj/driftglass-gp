@@ -33,6 +33,10 @@ Each race has a skippable three-shot opening. **Watch replay** on the results sc
 
 **Players:** Download `DriftglassGP-Windows-x64.zip` and the matching `.zip.sha256` from [Releases](https://github.com/arazmj/driftglass-gp/releases). Compare `Get-FileHash .\DriftglassGP-Windows-x64.zip -Algorithm SHA256` in PowerShell with the sidecar. Use **Extract All** and open **DriftglassGP.exe** beside `Data`. The executable is unsigned. It needs Windows 10 or 11 x64 and a Direct3D 11 GPU supporting feature level 11.0. No Unreal, redistributable, launcher or codec installation is needed.
 
+![A Vela drafting the field on Saffron Ridge in the Windows Direct3D 11 edition](docs/Windows-DX11.jpg)
+
+*Actual offscreen frame from the packaged Windows game, rasterized by Direct3D 11 WARP on the hosted Windows runner.*
+
 Use WASD to drive, Space to drift, Shift for boost, C to change cameras and F11 for fullscreen. The [Windows guide](Windows/PLAYING.txt) covers P2, XInput controllers, the replay controls and hosting on a trusted LAN. Use matching Windows builds for LAN; mixed editions and separate PCs have not been tested. Settings and personal-best ghosts live in `%LOCALAPPDATA%\Driftglass GP`.
 
 The [Win32 app](Windows) shares the [desktop game, scene, lighting and HUD](Desktop) with Intel Metal. It uses Shader Model 5, HDR scene targets, optional multisampling, shadow maps, wet-surface reflections, a native-resolution system-font atlas and XAudio2. The standalone lighting, motion effects and detail presets differ from Unreal. Normal play uses hardware Direct3D 11. The automated rendering check uses Microsoft's WARP software device, not a physical graphics card.
@@ -43,7 +47,7 @@ The [Win32 app](Windows) shares the [desktop game, scene, lighting and HUD](Desk
 python tools\build_windows.py --frames .build\WindowsFrames
 ```
 
-The build embeds compiled shaders and the icon, statically links the C++ runtime, creates the ZIP, extracts it and runs the extracted game. It checks the PE architecture, system DLLs, assets, license, saved ghost, replay and a real UDP race with rematch and disconnect. It also runs a complete WARP lap, captures 17 frames from the production renderer, and exercises a hidden Win32 window, input and DXGI presentation. The game uses a disposable profile for these checks. They do not measure GPU performance, audio output or physical gamepad behavior.
+The build embeds compiled shaders and the icon, statically links the C++ runtime, creates the ZIP, extracts it and runs the extracted game. It checks the PE architecture, system DLLs, assets, license, XAudio2 engine, saved ghost, replay and a real UDP race with rematch and disconnect. It also runs a complete WARP lap, captures 17 frames from the production renderer, and exercises a hidden Win32 window, input and DXGI presentation. The game uses a disposable profile for these checks. They do not measure GPU performance, audio output or physical gamepad behavior.
 
 Find the ZIP and checksum under `.build`. Omit `--frames` to discard the previews, or use a new directory on each run. To retest **trusted** matching bytes rather than rebuilding, keep the checksum next to the ZIP and run:
 

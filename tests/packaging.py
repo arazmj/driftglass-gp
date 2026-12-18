@@ -280,6 +280,11 @@ class Packaging(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Missing"):
             build_windows.check_imports("  KERNEL32.dll\n")
 
+    def test_full_size_but_clipped_windows_title_is_rejected(self):
+        with patch.object(build_windows.subprocess, "check_output", return_value="1310 128 0.136916"):
+            with self.assertRaisesRegex(RuntimeError, "Clipped"):
+                build_windows.check_wordmark(Path("Wordmark.png"))
+
     def test_windows_edition_requires_the_extracted_warp_lap_and_previews(self):
         with tempfile.TemporaryDirectory() as work, patch.object(build_windows.subprocess, "run") as run:
             exe = Path(work) / "Extracted Game/DriftglassGP.exe"

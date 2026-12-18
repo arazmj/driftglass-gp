@@ -1,6 +1,7 @@
 """Package the x64 Direct3D 11 game and exercise the extracted EXE with WARP."""
 
 import argparse
+import math
 import os
 import re
 import shutil
@@ -41,8 +42,13 @@ def art(work, data):
     mark = mark.replace(b"url(#night)", b"#172942").replace(b"url(#signal)", b"#ddff50")
     subprocess.run(["magick", "-background", "none", "MSVG:-", "-strip", "-define",
                     "icon:auto-resize=256,128,64,48,32,16", work / "Game.ico"], check=True, input=mark)
-    subprocess.run(["magick", "-background", "none", "MSVG:Art/wordmark.svg", "-depth", "8", "-strip",
-                    f"PNG32:{data / 'Wordmark.png'}"], check=True)
+    # Some MSVG versions apply skewX to Y, clipping the right-hand letters.
+    # Apply the same shear to the raster about the SVG group's 4 px top inset.
+    title = (ROOT / "Art/wordmark.svg").read_bytes().replace(b" skewX(-12)", b"")
+    slope = math.tan(math.radians(-12))
+    subprocess.run(["magick", "-background", "none", "MSVG:-", "-virtual-pixel", "transparent",
+                    "-distort", "AffineProjection", f"1,0,{slope},1,{-4*slope},0", "-depth", "8", "-strip",
+                    f"PNG32:{data / 'Wordmark.png'}"], check=True, input=title)
     for i, (song, _, _) in enumerate(SONGS):
         subprocess.run([encoder, "-nostdin", "-v", "error", "-i", ROOT / f"Art/Music/{song}.ogg",
                         "-vn", "-map_metadata", "-1", "-ac", "2", "-ar", "48000", "-f", "s16le",
@@ -88,6 +94,15 @@ def check_imports(report):
     return sorted(libraries)
 
 
+def check_wordmark(path):
+    width, height, coverage = subprocess.check_output(
+        ["magick", path, "-alpha", "extract", "-threshold", "50%", "-format", "%w %h %[fx:mean]", "info:"],
+        text=True).split()
+    if (width, height) != ("1310", "128") or not 0.48 <= float(coverage) <= 0.65:
+        raise RuntimeError(f"Clipped or invalid Windows wordmark ({width}x{height}, coverage {coverage})")
+    print(f"Windows wordmark: {width}x{height}, alpha coverage {float(coverage):.1%}")
+
+
 def extract(archive, destination):
     sidecar = archive.with_name(ARCHIVE + ".sha256")
     if archive.name != ARCHIVE or sidecar.read_text("ascii") != f"{checksum(archive)}  {ARCHIVE}\n":
@@ -106,6 +121,7 @@ def extract(archive, destination):
         if (destination / source.name).read_text("utf8") != source.read_text("utf8"):
             raise RuntimeError(f"Incorrect {source.name} in Windows archive")
     data = destination / "Data"
+    check_wordmark(data / "Wordmark.png")
     for name in MODELS:
         if checksum(data / f"Models/{name}.obj") != checksum(ROOT / f"Content/Models/{name}.obj"):
             raise RuntimeError(f"Incorrect model: {name}")
