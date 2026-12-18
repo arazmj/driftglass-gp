@@ -1,0 +1,70 @@
+DRIFTGLASS GP   /   INTEL MAC   /   METAL
+
+For Intel Macs with macOS Ventura 13 or newer and a Metal-capable GPU.
+Verify the ZIP against its SHA-256 file and extract the entire archive.
+Open Driftglass GP Intel.app. Keep the app intact. It is ad-hoc signed,
+not notarized by Apple. Follow your Mac's security policies.
+
+This edition uses the original Alpha 3 game simulation, circuits, cars,
+textures and music. The renderer is native Metal, not Unreal Engine.
+You do not need to install an engine, developer tools or audio libraries.
+For Apple Silicon, use the separate native arm64 Unreal build.
+
+MENU
+Arrows or WASD to move and change settings, Return to select, Esc to go
+back. Click a row or its arrows. Use F11 or Control-Command-F to toggle
+fullscreen. Command-Q quits. Garage changes your callsign, car and paint.
+Adjust the second car and paint on the split-screen race setup page.
+
+DRIVING                Driver 1        Driver 2        Gamepad
+Steer                  A / D           Left / Right    Left stick
+Throttle / brake       W / S           Up / Down       RT / LT
+Drift                  Space           Comma           A
+Boost                  Shift           Period          X
+Camera                 C               M               Y
+Recover                R               Slash           B
+Race menu              Esc or P        Esc or P        Menu
+
+Single-player also accepts the arrow keys. A compatible extended-profile
+controller can navigate with its D-pad and A/B. Pad labels follow Xbox
+conventions. For two players use the keyboard or connect two controllers.
+If a keyboard drops multiple simultaneous keys, try auto throttle.
+
+Return or A skips the intro. Clear all six timing sectors in order.
+Steer while holding drift at speed for at least half a second, then
+release for a burst. Draft behind rivals and cross cyan pads to refill
+boost. Recover puts you back on course at reduced speed. First human
+across the finish line starts a 30-second finish window in multiplayer.
+
+SETTINGS AND RECORDS
+Auto adjusts 3D detail for your GPU and split screen. Select Fast to
+reduce GPU load or Native for full display resolution. The menus and
+HUD always use the display resolution. Reduced Motion FX turns off
+local intros, camera roll and dynamic FOV, speed blur, spray and rain
+streaks. Rain and mist are visual only.
+
+Time trial saves a ghost of your quickest lap per circuit. Settings and
+records are separate from the Unreal edition, in:
+    ~/Library/Application Support/Driftglass GP Intel/
+
+REPLAY
+Select Watch replay on the results screen for up to three minutes of
+recent racing. Space or Return pauses, Left/Right seek five seconds,
+Up/Down change driver, C toggles half speed and Esc returns to results.
+
+LAN MULTIPLAYER
+Use this same build on 2 to 8 computers on a trusted local IPv4 network.
+One player per computer. Not a secure internet matchmaking service.
+
+1. Choose LAN multiplayer > Host a race. Share the host's local IPv4
+   address; confirm it if there is more than one network interface.
+2. Other players choose Join by IP, type the host's IPv4 address without
+   a port, then press Return. Use Host IP to change a saved entry.
+3. Allow local network access if prompted. If joining times out, retry.
+   The host must be reachable over UDP 28472.
+4. The host sets the circuit, laps and weather and starts the race.
+   Opening the race menu does not pause the field. Only the host can
+   return the group to the lobby for a rematch.
+
+The original code, art and music are covered by the included MIT LICENSE.
+Project: https://github.com/arazmj/driftglass-gp

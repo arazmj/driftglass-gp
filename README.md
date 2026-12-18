@@ -1,6 +1,6 @@
-# Driftglass GP · Unreal Engine 5.9.0
+# Driftglass GP · Unreal Engine 5.9.0 and Intel Mac Metal
 
-An original arcade racer targeting **Linux x86_64, macOS Apple Silicon and Windows x64**. This is the Unreal C++ project, not a binary release. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions.
+An original arcade racer for **Apple Silicon and Intel Macs**, also targeting Linux x86_64 and Windows x64. On Intel Macs, use the [standalone Metal edition](#intel-mac-edition) rather than the Apple Silicon Unreal app. The preserved [v1.0.0 downloads](https://github.com/arazmj/driftglass-gp/releases/tag/v1.0.0) are for the original engine and cannot join this version's LAN sessions.
 
 ![Glasswater Key from the chase camera in Driftglass GP](docs/Glasswater-Key.jpg)
 
@@ -29,7 +29,30 @@ The [original texture maps](Art/Surfaces) use two scales of road detail. The ful
 
 Each race has a skippable three-shot opening. **Watch replay** on the results screen plays the recorded field with camera cuts, pause, seeking, driver selection and half speed. The replay holds the last three minutes in memory. A trial ghost is separate and survives restarts. [Controls and LAN play](PLAYING.txt)
 
-## Native builds
+## Intel Mac edition
+
+**Players:** Choose `DriftglassGP-Intel-Mac-x86_64.zip` for an Intel Mac with macOS Ventura 13 or later and a Metal-capable GPU. Verify the downloaded ZIP with `shasum -a 256 -c DriftglassGP-Intel-Mac-x86_64.zip.sha256`, extract it, and open **Driftglass GP Intel.app**. The app is ad-hoc signed, not notarized. No developer tools or engine installation are needed. See the [Intel controls and LAN guide](Intel/PLAYING.txt).
+
+![A race in the Intel Metal edition](docs/Intel-Metal.jpg)
+
+*Actual offscreen frame from the x86_64 app under Rosetta on Apple Silicon. This exercises Metal on the host GPU, not the performance or driver compatibility of a physical Intel or AMD GPU.*
+
+UE 5.9 requires an Apple-family GPU on Mac. This separate [AppKit and MetalKit target](Intel) builds the same [C++ simulation](Source/DriftglassGP/Private/Sim) and loads the original Alpha 3 models, tracks, skies, textures and music. It includes circuit races, time trials with saved ghosts, split screen, direct-IP LAN and replays. Use matching Intel builds for LAN; mixed-edition network play has not been verified. Profiles are separate from Unreal. The native forward renderer uses Metal 2.3 shaders, shadow maps, optional multisampling, wet-road reflections and a Core Text HUD. Its lighting, motion effects and quality presets differ from Unreal's.
+
+**Build:** On a Mac with Xcode and its Metal tools, Python 3.10+ and FFmpeg, run from the project root. Apple Silicon build hosts need Rosetta to execute the Intel checks. Omit the first command if Xcode is already selected. Use a new output folder for every GPU run.
+
+```bash
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+python3 tools/build_intel.py --metal-check .build/IntelFrames
+```
+
+The script compiles and signs a thin x86_64 app, checks its deployment target, system libraries, packaged assets and licenses, extracts the ZIP and runs the app's CPU and loopback checks. It writes the ZIP and sidecar to `.build/`. Omit `--metal-check .build/IntelFrames` on a GPU-less host. `--metal-check` renders a full AI-driven lap and captures the race, garage, replay, split views and other venues without opening a window or using a player profile. For a **trusted** matching CI build, extract GitHub's artifact wrapper and run the following against its inner ZIP with the checksum beside it. This executes the extracted game, not a rebuild.
+
+```bash
+python3 tools/build_intel.py --verify /path/to/DriftglassGP-Intel-Mac-x86_64.zip --metal-check .build/CIFrames
+```
+
+## Unreal Engine builds
 
 Build on the target OS with an existing **Unreal Engine 5.9.0** installation, its native platform support, and the bundled **Procedural Mesh Component**, **Python Editor Script Plugin** and **Editor Scripting Utilities**. Set `UE_ROOT` to the folder **containing** `Engine`, outside the game checkout. Put Python 3.10+ and `ffmpeg` on `PATH`. FFmpeg converts the original recordings for import. Neither FFmpeg nor Python is a player dependency.
 
@@ -87,9 +110,11 @@ The script **extracts the archive and starts that copy** with `-DGPTestRace`. It
 
 ## GitHub Actions
 
+The [Intel Mac workflow](.github/workflows/intel.yml) uses a standard GitHub-hosted `macos-15-intel` runner in this public repository, with no Unreal installation. It builds and signs the Intel app on relevant `unreal-engine` pushes or manual dispatch, tests shared game code and the extracted app's CPU and real loopback multiplayer paths, and uploads the ZIP and SHA-256 sidecar as an artifact. This is not a GPU test or a GitHub release. Run the separate Metal check above on GPU hardware before distribution.
+
 The [portable workflow](.github/workflows/portable.yml) runs on ordinary GitHub-hosted Ubuntu, macOS and Windows runners for branch pushes and pull requests. It never requests a machine with engine access or uploads a game. The [native workflow](.github/workflows/native.yml) is separate, manual and limited to the repository owner on the trusted `unreal-engine` default branch. It does not run on PRs, tags or pushes, and does not publish releases.
 
-Native packages require **dedicated, disposable, isolated** runners with the above prerequisites, `UE_ROOT` in the runner process environment, and labels `self-hosted`, `driftglass-ue59` plus the OS and architecture (`Linux`/`X64`, `macOS`/`ARM64`, `Windows`/`X64`). Use the protected `ue-native` environment restricted to the default branch with reviewer approval. Do not attach personal machines or grant a public PR access to a runner. Runner labels are not an access control: restrict the runner pool to this reviewed workflow and ref outside the repository, or leave native jobs disabled. Keep build hosts free of personal data, source credentials and production signing keys.
+Unreal packages require **dedicated, disposable, isolated** runners with the above prerequisites, `UE_ROOT` in the runner process environment, and labels `self-hosted`, `driftglass-ue59` plus the OS and architecture (`Linux`/`X64`, `macOS`/`ARM64`, `Windows`/`X64`). Use the protected `ue-native` environment restricted to the default branch with reviewer approval. Do not attach personal machines or grant a public PR access to a runner. Runner labels are not an access control: restrict the runner pool to this reviewed workflow and ref outside the repository, or leave native jobs disabled. Keep build hosts free of personal data, source credentials and production signing keys.
 
 1. Confirm each requested machine is online, idle and reserved for this exact commit. Set its **non-secret repository variable** `UE59_LINUX_SHA`, `UE59_MACOS_SHA` or `UE59_WINDOWS_SHA` to the full trusted commit SHA. Leave unavailable platforms unset. These are explicit operator reservations, not an automatic check of GitHub's runner inventory.
 2. Choose **Actions → Native games → Run workflow** and select one OS or `all`. A hosted preflight rejects missing or stale reservations before scheduling any native job. `all` needs all three reservations. Clear reservations on completion or loss of capacity.

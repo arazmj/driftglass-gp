@@ -15,6 +15,7 @@ from unittest.mock import call, patch
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "tools"))
 import build
+import build_intel
 import assets
 import native_matrix
 
@@ -247,6 +248,26 @@ class Packaging(unittest.TestCase):
             build.validate_mac(folder, sign=True)
             self.assertEqual(plistlib.loads(plist.read_bytes()), settings | {"NSHighResolutionCapable": True})
             build.validate_mac(folder, sign=False)
+
+    def test_intel_edition_rejects_wrong_cpu_floor_and_external_libraries(self):
+        with patch.object(build_intel.subprocess, "check_output") as inspect:
+            inspect.return_value = "arm64"
+            with self.assertRaisesRegex(RuntimeError, "x86_64"):
+                build_intel.check_executable(Path("Game"))
+            inspect.side_effect = ["x86_64", "platform MACOS\n minos 14.0\n"]
+            with self.assertRaisesRegex(RuntimeError, "deployment"):
+                build_intel.check_executable(Path("Game"))
+            inspect.side_effect = ["x86_64", "platform MACOS\n minos 13.0\n",
+                                   "Game:\n\t/usr/local/lib/optional.dylib\n"]
+            with self.assertRaisesRegex(RuntimeError, "Non-system"):
+                build_intel.check_executable(Path("Game"))
+
+    def test_intel_verification_requires_a_real_metal_lap(self):
+        with patch.object(build_intel.subprocess, "run") as run:
+            run.return_value.stdout = "DGP INTEL METAL CHECK PASSED\n"
+            with self.assertRaisesRegex(RuntimeError, "did not finish"):
+                build_intel.check_game(Path("Game"), "metal", Path("Screens"))
+            self.assertEqual(run.call_args.args[0][:2], ["/usr/bin/arch", "-x86_64"])
 
     def test_native_archive_roundtrip_and_digest(self):
         target = build.HOSTS[sys.platform]
